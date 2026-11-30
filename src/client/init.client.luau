@@ -18,6 +18,7 @@ for _, name in {
 	"CombatController",
 	"QuestController",
 	"CrewController",
+	"PvPController",
 } do
 	local controller = require(Controllers:WaitForChild(name) :: ModuleScript) :: any
 	controller.start()

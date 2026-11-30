@@ -52,6 +52,19 @@ export type PlayerData = {
 	tithe: number, -- percent of gold earned that goes to the crew treasury
 	roles: { [string]: number }, -- Battle Stations actions
 	cosmetics: { [string]: boolean },
+	pvp: {
+		bounty: number,
+		commendation: number,
+		flagOn: boolean,
+		ratings: { [string]: { r: number, rd: number, vol: number, games: number } },
+		peak: { [string]: number },
+		lastRanked: number,
+		season: number,
+		marks: number,
+		queueBanUntil: number,
+		wins: number,
+		losses: number,
+	},
 }
 
 local SCHEMA = 2
@@ -97,6 +110,19 @@ local TEMPLATE: PlayerData = {
 	tithe = 0,
 	roles = {},
 	cosmetics = {},
+	pvp = {
+		bounty = 0,
+		commendation = 0,
+		flagOn = false,
+		ratings = {},
+		peak = {},
+		lastRanked = 0,
+		season = 0,
+		marks = 0,
+		queueBanUntil = 0,
+		wins = 0,
+		losses = 0,
+	},
 }
 
 local DataService = {}

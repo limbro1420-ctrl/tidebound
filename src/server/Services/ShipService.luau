@@ -175,20 +175,20 @@ function ShipService.despawn(player: Player)
 	end
 end
 
-function ShipService.summon(player: Player, dock: BasePart, _legacyHull: string?)
+local function summon(player: Player, dock: BasePart, override: ShipParts.ShipBuild?)
 	local spawn = dock:GetAttribute("SpawnCFrame")
 	local data = DataService.get(player)
 	if typeof(spawn) ~= "CFrame" or not data then
 		return
 	end
 	local now = os.time()
-	if data.ships.sunkUntil > now then
+	if not override and data.ships.sunkUntil > now then
 		AnnounceService.toPlayer(player, { text = `Your ship is under repair: {data.ships.sunkUntil - now}s left.`, color = Color3.fromRGB(255, 160, 120) })
 		return
 	end
 	ShipService.despawn(player)
 
-	local build = ShipService.activeBuild(data)
+	local build = override or ShipService.activeBuild(data)
 	local cfg = ShipConfig.Hulls[build.hull] or ShipConfig.Hulls.Skiff
 	-- Bigger hulls spawn further out so they clear the pier.
 	local at = spawn * CFrame.new(0, cfg.floatHeight, -cfg.length / 2 + 8)
@@ -246,7 +246,19 @@ function ShipService.summon(player: Player, dock: BasePart, _legacyHull: string?
 		end)
 	end
 	summonedEvent:Fire(player, model)
+	if override then
+		model:SetAttribute("Loaner", true) -- Crucible ships: not the player's own
+	end
 	AnnounceService.toPlayer(player, { text = "W/S sails · A/D rudder · R row · G legendary · H repair · Jump to leave", seconds = 6 })
+end
+
+function ShipService.summon(player: Player, dock: BasePart, _legacyHull: string?)
+	summon(player, dock, nil)
+end
+
+-- Summons a given build (Crucible Naval Skirmish ships at equal stats).
+function ShipService.summonBuild(player: Player, dock: BasePart, build: ShipParts.ShipBuild)
+	summon(player, dock, build)
 end
 
 ----------------------------------------------------------------------------
@@ -297,7 +309,7 @@ local function sink(ship: Ship, attacker: Player?)
 	refresh(ship)
 	setOwner(ship, nil)
 	local data = DataService.get(ship.owner)
-	if data then
+	if data and ship.model:GetAttribute("Loaner") ~= true then
 		data.ships.sunkUntil = os.time() + ShipParts.SinkRepairSeconds
 		spillCargo(ship, data)
 	end

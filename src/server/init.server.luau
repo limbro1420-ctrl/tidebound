@@ -35,6 +35,9 @@ local order = {
 	"TerritoryService",
 	"WarService",
 	"SiegeService",
+	"PvPService",
+	"MatchService",
+	"CrucibleService",
 }
 
 local loaded = {}
