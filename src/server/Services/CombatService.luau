@@ -184,10 +184,24 @@ local function addStats(into: { [string]: any }, stats: Stats?, scale: number?)
 	end
 end
 
--- Every stat source for a combatant: passive, mastery tree, buffs and transforms.
+-- Other systems add situational stats for players (ship cabins, crew perks, meals, gear).
+local providers: { (Player) -> { [string]: any }? } = {}
+function CombatService.addStatProvider(provider: (Player) -> { [string]: any }?)
+	table.insert(providers, provider)
+end
+
+-- Every stat source for a combatant: passive, mastery tree, buffs, transforms and providers.
 function CombatService.statsOf(humanoid: Humanoid): { [string]: any }
 	local info = infoOf(humanoid)
 	local total: { [string]: any } = {}
+	if info.player and not workspace:GetAttribute("NormalizedStats") then
+		for _, provider in providers do
+			local ok, extra = pcall(provider, info.player)
+			if ok and extra then
+				addStats(total, extra)
+			end
+		end
+	end
 	local fruit = fruitOf(info.player)
 	if fruit then
 		local resonance = Abilities.Fruits[fruit]

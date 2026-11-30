@@ -20,6 +20,8 @@ local order = {
 	"DestinyService",
 	"FruitSpawnService",
 	"ShipService",
+	"CannonService",
+	"ShipwrightService",
 	"OverboardService",
 	"RespawnService",
 	"QuestService",

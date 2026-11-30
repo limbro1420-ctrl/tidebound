@@ -12,6 +12,7 @@ local RunService = game:GetService("RunService")
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TableUtil = require(ReplicatedStorage:WaitForChild("Shared").Util.TableUtil)
+local ShipParts = require(ReplicatedStorage:WaitForChild("Shared").Config.ShipParts)
 
 export type StoredFruit = { id: string, rarity: string, boundUntil: number?, foundAt: number }
 export type Mastery = { level: number, xp: number, nodes: { [string]: number }, awakened: boolean }
@@ -40,6 +41,13 @@ export type PlayerData = {
 	title: string?, -- the one shown
 	tutorial: number, -- first-hour step; 0 = finished
 	visitedSeas: { [string]: boolean },
+	ships: {
+		slots: { [string]: ShipParts.ShipBuild }, -- "1".."5"
+		active: string,
+		cargo: { [string]: number },
+		sunkUntil: number,
+		builtFirstPart: boolean,
+	},
 }
 
 local SCHEMA = 2
@@ -74,6 +82,13 @@ local TEMPLATE: PlayerData = {
 	title = nil,
 	tutorial = 1,
 	visitedSeas = {},
+	ships = {
+		slots = { ["1"] = ShipParts.defaultBuild() },
+		active = "1",
+		cargo = {},
+		sunkUntil = 0,
+		builtFirstPart = false,
+	},
 }
 
 local DataService = {}

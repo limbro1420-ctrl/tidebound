@@ -170,6 +170,9 @@ function EnemyService.reward(npc: Npc)
 							AnnounceService.toPlayer(key, { text = `+1 {(string.gsub(drop.item, "_", " "))}`, seconds = 2 })
 						end
 					end
+					if def.boss and not data.items[`trophy_{def.id}`] then
+						data.items[`trophy_{def.id}`] = 1 -- for ship trophy mounts and the Codex
+					end
 					if def.boss and rng:NextNumber() < Enemies.BossFruitChance and #data.fruit.stored < data.storageSlots then
 						local pool = FruitConfig.Pools.Rare
 						local fruitId = pool[rng:NextInteger(1, #pool)]

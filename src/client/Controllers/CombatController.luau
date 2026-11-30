@@ -113,7 +113,7 @@ local function cast(slot: any)
 	end
 	-- At the helm, clicks steer the camera, not attacks.
 	local seat = humanoid.SeatPart
-	if seat and seat:IsA("VehicleSeat") then
+	if seat and (seat:IsA("VehicleSeat") or seat.Name == "CannonSeat") then
 		return
 	end
 	local ability, unlocked = abilityIn(slot)

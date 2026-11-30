@@ -45,7 +45,48 @@ ShipConfig.Hulls = {
 		floatHeight = 2.2,
 		hp = 1800,
 	},
+	Brigantine = {
+		name = "Brigantine",
+		unlockLevel = 70,
+		crew = { min = 4, max = 6 },
+		slots = { cannon = 8, cabin = 2, deco = 6 },
+		length = 46,
+		width = 14,
+		speed = 44,
+		accel = 8,
+		turnRate = math.rad(28),
+		floatHeight = 2.8,
+		hp = 3600,
+	},
+	Galleon = {
+		name = "Galleon",
+		unlockLevel = 120,
+		crew = { min = 6, max = 10 },
+		slots = { cannon = 14, cabin = 4, deco = 10 },
+		length = 62,
+		width = 18,
+		speed = 40,
+		accel = 6,
+		turnRate = math.rad(20),
+		floatHeight = 3.4,
+		hp = 7000,
+	},
+	Dreadnought = {
+		name = "Dreadnought",
+		unlockLevel = 180,
+		crew = { min = 8, max = 12 },
+		slots = { cannon = 20, cabin = 5, deco = 14 },
+		length = 78,
+		width = 22,
+		speed = 36,
+		accel = 5,
+		turnRate = math.rad(15),
+		floatHeight = 4,
+		hp = 12000,
+	},
 } :: { [string]: Hull }
+
+ShipConfig.HullOrder = { "Skiff", "Sloop", "Brigantine", "Galleon", "Dreadnought" }
 
 -- Wind (section 5, "Stats and upgrades").
 ShipConfig.TailwindBonus = 0.20 -- running with the wind

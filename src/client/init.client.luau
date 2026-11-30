@@ -14,6 +14,7 @@ for _, name in {
 	"DestinyController",
 	"FruitController",
 	"ShipController",
+	"ShipwrightController",
 	"CombatController",
 	"QuestController",
 } do

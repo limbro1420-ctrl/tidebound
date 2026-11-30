@@ -513,6 +513,24 @@ local function buildDock(ctx: Ctx): Vector3
 		CollectionService:AddTag(post, "ShipDock")
 	end
 
+	-- The Shipwright's yard on the shore beside the pier, with a preview berth over the water.
+	if not ctx.spec.altitude then
+		local yard = polar(ctx, ctx.radius * 0.76, ctx.dockAngle + 0.22, ctx.ground)
+		local facing = (start - yard) * Vector3.new(1, 0, 1)
+		local yardCf = CFrame.lookAt(yard, yard + (if facing.Magnitude > 0.1 then facing.Unit else dir))
+		block(f, Vector3.new(14, 7, 10), yardCf * CFrame.new(0, 3.5, 0), pick(ctx, ctx.palette.plank))
+		block(f, Vector3.new(15, 1, 11), yardCf * CFrame.new(0, 7.5, 0), pick(ctx, ctx.palette.roof))
+		local sign = block(f, Vector3.new(6, 2.5, 0.4), yardCf * CFrame.new(0, 5.5, -5.3), pick(ctx, ctx.palette.accent), { decor = true })
+		sign.Name = "ShipwrightSign"
+		local counter = block(f, Vector3.new(6, 3, 2), yardCf * CFrame.new(0, 1.5, -7), ctx.palette.post)
+		counter.Name = "Shipwright"
+		local berth = polar(ctx, ctx.radius * 1.12, ctx.dockAngle + 0.3, ctx.water + 6)
+		counter:SetAttribute("PreviewCFrame", CFrame.lookAt(berth, berth + dir))
+		counter:SetAttribute("Island", ctx.spec.name)
+		CollectionService:AddTag(counter, "Shipwright")
+		occupy(ctx, yard, 10)
+	end
+
 	-- The L-shaped arm.
 	local turn = if ctx.rng:NextNumber() < 0.5 then 1 else -1
 	local armDir = (CFrame.Angles(0, turn * math.pi / 2, 0)):VectorToWorldSpace(dir)
