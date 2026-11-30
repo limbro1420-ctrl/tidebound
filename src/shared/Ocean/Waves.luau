@@ -21,6 +21,20 @@ for _, wave in Waves.List do
 	Waves.MaxAmplitude += wave.amplitude
 end
 
+-- Weather scales wave height (WeatherService sets workspace.WaveScale). Server and
+-- clients read the same replicated attribute, so buoyancy still matches the visuals.
+local scale = 1
+local function readScale()
+	local value = workspace:GetAttribute("WaveScale")
+	scale = if type(value) == "number" then value else 1
+end
+readScale()
+workspace:GetAttributeChangedSignal("WaveScale"):Connect(readScale)
+
+function Waves.scale(): number
+	return scale
+end
+
 function Waves.now(): number
 	return workspace:GetServerTimeNow()
 end
@@ -31,8 +45,9 @@ function Waves.sample(x: number, z: number, t: number): (number, number, number)
 	for _, wave in Waves.List do
 		local k = 2 * math.pi / wave.length
 		local phase = k * (wave.dir.X * x + wave.dir.Y * z - wave.speed * t)
-		h += wave.amplitude * math.sin(phase)
-		local slope = wave.amplitude * k * math.cos(phase)
+		local amplitude = wave.amplitude * scale
+		h += amplitude * math.sin(phase)
+		local slope = amplitude * k * math.cos(phase)
 		dx += slope * wave.dir.X
 		dz += slope * wave.dir.Y
 	end

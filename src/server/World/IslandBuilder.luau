@@ -7,7 +7,7 @@
 
 		local Builder = require(game.ServerScriptService.Server.World.IslandBuilder)
 		local Islands = require(game.ServerScriptService.Server.World.Islands)
-		Builder.build(Islands.KeshAmmar).Parent = workspace
+		Builder.build(Islands.Islands.KeshAmmar).Parent = workspace
 
 	The same seed always gives the same island.
 ]]
@@ -35,6 +35,11 @@ export type Spec = {
 	enemies: { string }?, -- enemy ids (Shared/Config/Enemies), one camp each
 	boss: string?,
 	campSize: number?,
+	altitude: number?, -- sky islands float this high; an updraft below carries players up
+	eclipseOnly: boolean?, -- Hollowmoon: only in the world during an eclipse (WeatherService)
+	sea: string?, -- which sea (place) the island belongs to
+	fruitZone: string?, -- every fruit node uses this zone (Vagrant Isles: "Secret")
+	noSpawn: boolean?, -- no respawn point (temporary islands)
 }
 
 type Ctx = {
@@ -504,7 +509,9 @@ local function buildDock(ctx: Ctx): Vector3
 		Vector3.new(spawnPos.X, ctx.water, spawnPos.Z),
 		Vector3.new(spawnPos.X, ctx.water, spawnPos.Z) + dir
 	))
-	CollectionService:AddTag(post, "ShipDock")
+	if not ctx.spec.altitude then
+		CollectionService:AddTag(post, "ShipDock")
+	end
 
 	-- The L-shaped arm.
 	local turn = if ctx.rng:NextNumber() < 0.5 then 1 else -1
@@ -650,6 +657,212 @@ local Landmarks: { [string]: (Ctx, Instance, Vector3, Vector3) -> () } = {
 	end,
 }
 
+-- Shared pieces for the other landmarks.
+local function column(ctx: Ctx, parent: Instance, base: CFrame, height: number, thick: number, color: Color3, broken: boolean?)
+	local h = if broken then height * ctx.rng:NextNumber(0.35, 0.8) else height
+	block(parent, Vector3.new(thick + 1, 1, thick + 1), base * CFrame.new(0, 0.5, 0), color:Lerp(Color3.new(0, 0, 0), 0.1))
+	block(parent, Vector3.new(thick, h, thick), base * CFrame.new(0, h / 2 + 1, 0), color)
+	if not broken then
+		block(parent, Vector3.new(thick + 1.2, 1, thick + 1.2), base * CFrame.new(0, h + 1.5, 0), color:Lerp(Color3.new(0, 0, 0), 0.1))
+	end
+end
+
+local function cone(ctx: Ctx, parent: Instance, base: CFrame, radius: number, height: number, steps: number, colors: { Color3 })
+	for i = 0, steps - 1 do
+		local t = i / steps
+		local s = radius * 2 * (1 - t * 0.85)
+		for j = 0, 1 do
+			block(parent, Vector3.new(s, height / steps + 1, s), base * CFrame.new(0, t * height + height / steps / 2, 0) * CFrame.Angles(0, j * math.pi / 4 + i * 0.2, 0), pick(ctx, colors))
+		end
+	end
+end
+
+local function neon(part: BasePart): BasePart
+	part.Material = Enum.Material.Neon
+	return part
+end
+
+Landmarks.keep = function(ctx, parent, pos, facing)
+	local p = ctx.palette
+	local base = CFrame.lookAt(pos, pos + facing)
+	local wall = p.wall[1]
+	block(parent, Vector3.new(40, 14, 40), base * CFrame.new(0, 7, 0), wall)
+	for _, c in { { -20, -20 }, { 20, -20 }, { -20, 20 }, { 20, 20 } } do
+		block(parent, Vector3.new(9, 22, 9), base * CFrame.new(c[1], 11, c[2]), wall:Lerp(Color3.new(0, 0, 0), 0.08))
+		block(parent, Vector3.new(10, 1.5, 10), base * CFrame.new(c[1], 22.75, c[2]), pick(ctx, p.roof))
+	end
+	block(parent, Vector3.new(14, 34, 14), base * CFrame.new(0, 17, 0), wall)
+	block(parent, Vector3.new(16, 2, 16), base * CFrame.new(0, 35, 0), pick(ctx, p.roof))
+	block(parent, Vector3.new(3, 3, 3), base * CFrame.new(0, 30, -7.2), Color3.fromRGB(200, 170, 80)) -- the bell
+	block(parent, Vector3.new(0.3, 6, 8), base * CFrame.new(0, 41, 0), pick(ctx, p.accent), { decor = true }) -- banner
+	block(parent, Vector3.new(8, 10, 0.6), base * CFrame.new(0, 5, -20.4), p.trim, { decor = true })
+end
+
+Landmarks.haven_tavern = function(ctx, parent, pos, facing)
+	local p = ctx.palette
+	local base = CFrame.lookAt(pos, pos + facing)
+	block(parent, Vector3.new(34, 14, 24), base * CFrame.new(0, 7, 0), pick(ctx, p.wall))
+	block(parent, Vector3.new(30, 10, 20), base * CFrame.new(0, 19, 0), pick(ctx, p.wall))
+	block(parent, Vector3.new(36, 6, 13.2), base * CFrame.new(0, 27, -6.4), pick(ctx, p.roof), { wedge = true })
+	block(parent, Vector3.new(36, 6, 13.2), base * CFrame.new(0, 27, 6.4) * CFrame.Angles(0, math.pi, 0), pick(ctx, p.roof), { wedge = true })
+	block(parent, Vector3.new(36, 0.6, 6), base * CFrame.new(0, 14.3, -15), pick(ctx, p.plank)) -- balcony
+	for _, x in { -15, -5, 5, 15 } do
+		block(parent, Vector3.new(0.8, 14, 0.8), base * CFrame.new(x, 7, -17.5), p.post)
+	end
+	block(parent, Vector3.new(6, 9, 0.6), base * CFrame.new(0, 4.5, -12.3), p.trim, { decor = true })
+	block(parent, Vector3.new(10, 3, 0.4), base * CFrame.new(0, 11, -12.4), pick(ctx, p.accent), { decor = true }) -- sign
+	for _, x in { -12, 12 } do
+		block(parent, Vector3.new(0.6, 18, 0.6), base * CFrame.new(x, 33, 0), p.post)
+		block(parent, Vector3.new(0.2, 4, 6), base * CFrame.new(x, 39, 3), pick(ctx, p.accent), { decor = true })
+	end
+end
+
+Landmarks.jungle_shrine = function(ctx, parent, pos, facing)
+	local p = ctx.palette
+	local base = CFrame.lookAt(pos, pos + facing)
+	for i, s in { 34, 26, 18 } do
+		block(parent, Vector3.new(s, 6, s), base * CFrame.new(0, (i - 1) * 6 + 3, 0), pick(ctx, p.rock))
+	end
+	block(parent, Vector3.new(10, 8, 10), base * CFrame.new(0, 22, 0), pick(ctx, p.rock))
+	block(parent, Vector3.new(4, 5, 0.6), base * CFrame.new(0, 20.5, -5.2), p.trim, { decor = true })
+	-- The waterfall down the back face.
+	neon(block(parent, Vector3.new(6, 24, 0.6), base * CFrame.new(0, 12, 17.4), Color3.fromRGB(150, 220, 255), { decor = true, transparency = 0.3 }))
+	block(parent, Vector3.new(14, 0.6, 8), base * CFrame.new(0, 0.4, 22), Color3.fromRGB(110, 200, 230), { decor = true })
+end
+
+Landmarks.coral_spire = function(ctx, parent, pos, _facing)
+	local p = ctx.palette
+	for i = 0, 5 do
+		local s = 14 - i * 2
+		block(parent, Vector3.new(s, 7, s), CFrame.new(pos + Vector3.new(0, i * 6.5 + 3.5, 0)) * CFrame.Angles(math.rad(8), i * 0.5, math.rad(-6)), pick(ctx, p.rock))
+	end
+	for i = 1, 6 do
+		local a = i * math.pi / 3
+		local lamp = Vector3.new(math.cos(a) * 9, 6 + i * 4, math.sin(a) * 9)
+		neon(block(parent, Vector3.new(1.4, 1.4, 1.4), CFrame.new(pos + lamp), Color3.fromRGB(255, 214, 120), { decor = true, shadow = false }))
+	end
+	neon(block(parent, Vector3.new(4, 4, 4), CFrame.new(pos + Vector3.new(0, 42, 0)), Color3.fromRGB(120, 240, 230), { decor = true, shadow = false }))
+end
+
+Landmarks.seven_wells = function(ctx, parent, pos, _facing)
+	local p = ctx.palette
+	block(parent, Vector3.new(30, 0.6, 30), CFrame.new(pos + Vector3.new(0, 0.2, 0)) * CFrame.Angles(0, math.rad(45), 0), Color3.fromRGB(90, 200, 220), { collide = false })
+	for i = 1, 7 do
+		local a = i * math.pi * 2 / 7
+		local at = pos + Vector3.new(math.cos(a) * 22, 0, math.sin(a) * 22)
+		block(parent, Vector3.new(6, 3, 6), CFrame.new(at + Vector3.new(0, 1.5, 0)) * CFrame.Angles(0, a, 0), pick(ctx, p.rock))
+		block(parent, Vector3.new(4, 0.4, 4), CFrame.new(at + Vector3.new(0, 3.1, 0)) * CFrame.Angles(0, a, 0), Color3.fromRGB(70, 170, 210), { decor = true })
+		block(parent, Vector3.new(0.5, 7, 0.5), CFrame.new(at + Vector3.new(2.5, 5, 0)), p.post)
+		block(parent, Vector3.new(6, 0.5, 0.5), CFrame.new(at + Vector3.new(0, 8.5, 0)) * CFrame.Angles(0, a, 0), p.post)
+	end
+end
+
+Landmarks.volcano = function(ctx, parent, pos, _facing)
+	cone(ctx, parent, CFrame.new(pos), 40, 70, 7, ctx.palette.rock)
+	neon(block(parent, Vector3.new(12, 2, 12), CFrame.new(pos + Vector3.new(0, 70, 0)), Color3.fromRGB(255, 110, 40), { decor = true }))
+	for i = 1, 3 do
+		local a = i * 2.1
+		neon(block(parent, Vector3.new(2, 40, 1), CFrame.new(pos + Vector3.new(math.cos(a) * 18, 40, math.sin(a) * 18)) * CFrame.Angles(math.rad(25) * math.cos(a), a, math.rad(25) * math.sin(a)), Color3.fromRGB(255, 90, 30), { decor = true }))
+	end
+end
+
+Landmarks.foundry = function(ctx, parent, pos, facing)
+	local p = ctx.palette
+	local base = CFrame.lookAt(pos, pos + facing)
+	block(parent, Vector3.new(44, 16, 26), base * CFrame.new(0, 8, 0), pick(ctx, p.wall))
+	block(parent, Vector3.new(46, 1.5, 28), base * CFrame.new(0, 16.75, 0), pick(ctx, p.roof))
+	for i, x in { -14, 0, 14 } do
+		local h = 30 + i * 4
+		block(parent, Vector3.new(5, h, 5), base * CFrame.new(x, 17 + h / 2, 6), pick(ctx, p.wall))
+		block(parent, Vector3.new(6, 1.5, 6), base * CFrame.new(x, 17 + h, 6), pick(ctx, p.accent))
+	end
+	-- A big brass gear on the front.
+	block(parent, Vector3.new(1, 12, 12), base * CFrame.new(0, 9, -13.6) * CFrame.Angles(0, math.pi / 2, 0), Color3.fromRGB(200, 160, 60), { shape = Enum.PartType.Cylinder, decor = true })
+end
+
+Landmarks.beached_wreck = function(ctx, parent, pos, facing)
+	local p = ctx.palette
+	local base = CFrame.lookAt(pos, pos + facing) * CFrame.Angles(0, 0, math.rad(22))
+	block(parent, Vector3.new(18, 10, 60), base * CFrame.new(0, 5, 0), pick(ctx, p.wall))
+	block(parent, Vector3.new(18, 10, 10), base * CFrame.new(0, 5, -35), pick(ctx, p.wall), { wedge = true })
+	block(parent, Vector3.new(19, 1, 61), base * CFrame.new(0, 10.5, 0), pick(ctx, p.plank))
+	block(parent, Vector3.new(1.5, 40, 1.5), base * CFrame.new(0, 30, -6) * CFrame.Angles(math.rad(-10), 0, 0), p.post)
+	block(parent, Vector3.new(14, 10, 0.3), base * CFrame.new(-3, 38, -7) * CFrame.Angles(0, 0, math.rad(12)), Color3.fromRGB(200, 190, 170), { decor = true, transparency = 0.2 })
+	neon(block(parent, Vector3.new(1.5, 1.5, 1.5), base * CFrame.new(5, 12, 22), Color3.fromRGB(150, 230, 200), { decor = true, shadow = false }))
+end
+
+Landmarks.cloud_temple = function(ctx, parent, pos, facing)
+	local p = ctx.palette
+	local base = CFrame.lookAt(pos, pos + facing)
+	block(parent, Vector3.new(40, 2, 30), base * CFrame.new(0, 1, 0), pick(ctx, p.rock))
+	for _, x in { -16, -8, 0, 8, 16 } do
+		for _, z in { -12, 12 } do
+			column(ctx, parent, base * CFrame.new(x, 2, z), 18, 2.5, pick(ctx, p.wall))
+		end
+	end
+	block(parent, Vector3.new(42, 2, 32), base * CFrame.new(0, 23, 0), pick(ctx, p.wall))
+	block(parent, Vector3.new(42, 7, 16.4), base * CFrame.new(0, 27.5, -8.2), pick(ctx, p.roof), { wedge = true })
+	block(parent, Vector3.new(42, 7, 16.4), base * CFrame.new(0, 27.5, 8.2) * CFrame.Angles(0, math.pi, 0), pick(ctx, p.roof), { wedge = true })
+end
+
+Landmarks.glyph_ruins = function(ctx, parent, pos, _facing)
+	local p = ctx.palette
+	for i = 1, 10 do
+		local a = i * math.pi / 5
+		column(ctx, parent, CFrame.new(pos + Vector3.new(math.cos(a) * 20, 0, math.sin(a) * 20)), 16, 3, pick(ctx, p.wall), ctx.rng:NextNumber() < 0.5)
+	end
+	block(parent, Vector3.new(10, 14, 2), CFrame.new(pos + Vector3.new(0, 7, 0)), pick(ctx, p.rock))
+	for i = 1, 5 do
+		neon(block(parent, Vector3.new(1.2, 0.3, 1.2), CFrame.new(pos + Vector3.new(-3 + i * 1.2, 4 + i * 1.6, -1.1)) * CFrame.Angles(0, 0, math.rad(45)), Color3.fromRGB(240, 210, 130), { decor = true, shadow = false }))
+	end
+end
+
+Landmarks.ice_spire = function(ctx, parent, pos, _facing)
+	for i = 1, 7 do
+		local a = i * 0.9
+		local h = ctx.rng:NextNumber(20, 55)
+		local at = pos + Vector3.new(math.cos(a) * (i % 3) * 6, h / 2, math.sin(a) * (i % 3) * 6)
+		local shard = block(parent, Vector3.new(6, h, 6), CFrame.new(at) * CFrame.Angles(math.rad(ctx.rng:NextNumber(-12, 12)), a, math.rad(ctx.rng:NextNumber(-12, 12))), pick(ctx, ctx.palette.rock))
+		shard.Material = Enum.Material.Glass
+		shard.Transparency = 0.2
+	end
+end
+
+Landmarks.throne = function(ctx, parent, pos, facing)
+	local p = ctx.palette
+	local base = CFrame.lookAt(pos, pos + facing)
+	block(parent, Vector3.new(36, 3, 36), base * CFrame.new(0, 1.5, 0), pick(ctx, p.rock))
+	block(parent, Vector3.new(18, 8, 14), base * CFrame.new(0, 7, 4), pick(ctx, p.wall))
+	block(parent, Vector3.new(18, 26, 4), base * CFrame.new(0, 16, 11), pick(ctx, p.wall))
+	for _, x in { -10, 10 } do
+		block(parent, Vector3.new(3, 8, 14), base * CFrame.new(x, 13, 4), pick(ctx, p.wall))
+	end
+	neon(block(parent, Vector3.new(6, 6, 1), base * CFrame.new(0, 27, 10.6), Color3.fromRGB(90, 230, 220), { decor = true, shadow = false }))
+	for i = 1, 6 do
+		local a = i * math.pi / 3
+		column(ctx, parent, base * CFrame.new(math.cos(a) * 24, 0, math.sin(a) * 24), 20, 3, pick(ctx, p.wall), true)
+	end
+end
+
+Landmarks.moon_arch = function(ctx, parent, pos, facing)
+	local p = ctx.palette
+	local base = CFrame.lookAt(pos, pos + facing)
+	for _, x in { -14, 14 } do
+		block(parent, Vector3.new(5, 30, 5), base * CFrame.new(x, 15, 0), pick(ctx, p.wall))
+	end
+	block(parent, Vector3.new(34, 5, 5), base * CFrame.new(0, 32.5, 0), pick(ctx, p.wall))
+	neon(block(parent, Vector3.new(1, 18, 18), base * CFrame.new(0, 16, 0) * CFrame.Angles(0, math.pi / 2, 0), Color3.fromRGB(200, 180, 255), { shape = Enum.PartType.Cylinder, decor = true, transparency = 0.4 }))
+end
+
+Landmarks.storm_eye = function(ctx, parent, pos, _facing)
+	cone(ctx, parent, CFrame.new(pos), 16, 40, 5, ctx.palette.rock)
+	neon(block(parent, Vector3.new(400, 6, 6), CFrame.new(pos + Vector3.new(0, 240, 0)) * CFrame.Angles(0, 0, math.pi / 2), Color3.fromRGB(150, 230, 255), { shape = Enum.PartType.Cylinder, decor = true, transparency = 0.5, shadow = false }))
+	for i = 1, 8 do
+		local a = i * math.pi / 4
+		neon(block(parent, Vector3.new(3, 3, 3), CFrame.new(pos + Vector3.new(math.cos(a) * 26, 50 + (i % 3) * 10, math.sin(a) * 26)), Color3.fromRGB(255, 220, 120), { decor = true, shadow = false }))
+	end
+end
+
 ----------------------------------------------------------------------------
 -- fruit spawn nodes (design doc, section 4.2): invisible tagged parts
 
@@ -659,6 +872,7 @@ local function fruitNode(ctx: Ctx, parent: Instance, zone: string, pos: Vector3)
 		transparency = 1,
 		shadow = false,
 	})
+	zone = ctx.spec.fruitZone or zone
 	node.Name = `FruitNode_{zone}`
 	node:SetAttribute("Weight", 1)
 	node:SetAttribute("Island", ctx.spec.name)
@@ -720,6 +934,9 @@ local function buildGameplay(ctx: Ctx, townCenter: Vector3)
 	-- Respawn point in town (RespawnService points players here once they've visited).
 	local spawnPos = findSpot(ctx, townCenter, 0, ctx.radius * 0.2) or townCenter
 	local spawn = Instance.new("SpawnLocation")
+	if spec.noSpawn then
+		spawn.Enabled = false
+	end
 	spawn.Name = "Spawn"
 	spawn.Anchored = true
 	spawn.Neutral = true
@@ -756,6 +973,48 @@ local function buildGameplay(ctx: Ctx, townCenter: Vector3)
 		end
 	end
 
+	local info = spec :: any
+
+	-- Quest givers stand around town; index 1 is the island's key NPC, by the landmark.
+	for i = 1, info.npcs or 6 do
+		local pos = if i == 1 then findSpot(ctx, townCenter:Lerp(polar(ctx, ctx.radius * 0.42, ctx.dockAngle + math.pi, ctx.ground), 0.6), 0, 12)
+			else findSpot(ctx, townCenter, 6, ctx.radius * 0.4)
+		if pos then
+			local npc = marker(f, "NpcSpot", pos, "NpcSpot")
+			npc:SetAttribute("Index", i)
+			npc:SetAttribute("Island", spec.name)
+			occupy(ctx, pos, 3)
+		end
+	end
+
+	-- Two hidden spots, tucked against the rocks at the rim.
+	for i, name in info.hidden or {} do
+		local pos = findSpot(ctx, ctx.center, ctx.radius * 0.7, ctx.radius * 0.9)
+		if pos then
+			local spot = marker(f, "HiddenSpot", pos, "HiddenSpot")
+			spot.Size = Vector3.new(10, 8, 10)
+			spot:SetAttribute("SpotName", name)
+			spot:SetAttribute("Island", spec.name)
+			spot:SetAttribute("Index", i)
+		end
+	end
+
+	-- Gathering nodes for the island's unique resource: glowing crystal clusters.
+	if info.resource then
+		for _ = 1, 5 do
+			local pos = findSpot(ctx, ctx.center, ctx.radius * 0.3, ctx.radius * 0.85)
+			if pos then
+				local node = block(f, Vector3.new(2.2, 3.4, 2.2), CFrame.new(pos + Vector3.new(0, 1.7, 0)) * CFrame.Angles(0, ctx.rng:NextNumber(0, TAU), math.rad(10)), pick(ctx, ctx.palette.accent))
+				node.Material = Enum.Material.Glass
+				node.Name = "GatherNode"
+				node:SetAttribute("Resource", info.resource.id)
+				node:SetAttribute("ResourceName", info.resource.name)
+				CollectionService:AddTag(node, "GatherNode")
+				occupy(ctx, pos, 3)
+			end
+		end
+	end
+
 	-- The boss waits at the foot of the mesa, or on the far side from the dock.
 	if spec.boss then
 		local arena = if ctx.mesaTop
@@ -778,8 +1037,9 @@ function IslandBuilder.build(spec: Spec): Model
 	model:SetAttribute("IslandSeed", spec.seed)
 	model:SetAttribute("Biome", spec.biome)
 	model:SetAttribute("Radius", spec.radius * 1.15)
+	model:SetAttribute("EclipseOnly", spec.eclipseOnly == true)
 
-	local water = spec.waterLevel or 0
+	local water = (spec.waterLevel or 0) + (spec.altitude or 0)
 	local rng = Random.new(spec.seed)
 	local ctx: Ctx = {
 		rng = rng,
@@ -824,6 +1084,20 @@ function IslandBuilder.build(spec: Spec): Model
 	buildProps(ctx)
 	buildFruitNodes(ctx, townCenter, if spec.landmark then landmarkPos else nil, ctx.dockEnd or dockStart)
 	buildGameplay(ctx, townCenter)
+
+	-- Sky islands: a rising column of wind from the sea up to the dock.
+	if spec.altitude then
+		local base = polar(ctx, ctx.radius * 1.25, ctx.dockAngle, spec.waterLevel or 0)
+		local column = block(model, Vector3.new(spec.altitude + 20, 18, 18), CFrame.new(base + Vector3.new(0, (spec.altitude + 20) / 2, 0)) * CFrame.Angles(0, 0, math.pi / 2), Color3.fromRGB(200, 240, 255), {
+			shape = Enum.PartType.Cylinder,
+			decor = true,
+			transparency = 0.85,
+			shadow = false,
+		})
+		column.Name = "Updraft"
+		column:SetAttribute("Top", ctx.water + 25)
+		CollectionService:AddTag(column, "Updraft")
+	end
 
 	-- Island LOD for StreamingEnabled (design doc, section 11).
 	model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic

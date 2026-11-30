@@ -28,6 +28,9 @@ local AnnounceService = require(script.Parent.AnnounceService)
 
 local DestinyService = {}
 
+local rolledEvent = Instance.new("BindableEvent")
+DestinyService.Rolled = rolledEvent.Event -- (player)
+
 local remote: RemoteEvent
 local allow = Net.rateLimiter(3, 6)
 local rng = Random.new()
@@ -103,6 +106,7 @@ local handlers: { [string]: (Player, DataService.PlayerData, any) -> () } = {
 		data.destiny = DestinyRoller.rollAll(rng, data.destinyPity)
 		sendState(player, data, { rolled = DestinyPools.SlotOrder })
 		announceMythicals(player, data.destiny)
+		rolledEvent:Fire(player)
 	end,
 
 	Reroll = function(player, data, payload)

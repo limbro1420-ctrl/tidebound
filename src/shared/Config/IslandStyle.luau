@@ -107,6 +107,154 @@ IslandStyle.Biomes = {
 	},
 } :: { [string]: Biome }
 
+-- The other biomes reuse a base palette and swap only what makes them read differently,
+-- so every island stays recognisably part of the same style.
+local function derive(baseName: string, houseStyle: "flat" | "gable", grass: number, props: { string }, overrides: { [string]: any }): Biome
+	local base = IslandStyle.Biomes[baseName].palette :: any
+	local palette = table.clone(base)
+	for key, value in overrides do
+		palette[key] = value
+	end
+	return { palette = palette :: Palette, houseStyle = houseStyle, grassPatches = grass, props = props }
+end
+
+local B = IslandStyle.Biomes
+
+B.jungle = derive("tropical", "gable", 26, { "bush", "bush", "crate" }, {
+	sand = { rgb(206, 196, 140), rgb(190, 180, 126) },
+	grass = { rgb(62, 150, 62), rgb(48, 132, 54), rgb(80, 168, 70) },
+	rockTop = rgb(70, 150, 66),
+	leaf = { rgb(36, 128, 52), rgb(52, 150, 60) },
+	wall = { rgb(140, 104, 70) },
+	roof = { rgb(150, 130, 70) },
+})
+B.haven = derive("tropical", "gable", 10, { "crate", "barrel", "barrel" }, {
+	wall = { rgb(150, 112, 80), rgb(120, 90, 70), rgb(176, 150, 120) },
+	roof = { rgb(110, 60, 60), rgb(70, 60, 70) },
+	accent = { rgb(150, 40, 50), rgb(30, 30, 40), rgb(220, 180, 80) },
+})
+B.reef = derive("tropical", "flat", 8, { "bush", "jar" }, {
+	shallows = rgb(90, 230, 220),
+	rock = { rgb(236, 140, 150), rgb(250, 170, 130), rgb(200, 120, 170) },
+	rockTop = rgb(250, 200, 170),
+	wall = { rgb(240, 230, 214), rgb(214, 236, 236) },
+	roof = { rgb(70, 160, 170) },
+	accent = { rgb(255, 200, 90), rgb(90, 200, 220) },
+})
+B.fortress = derive("tropical", "flat", 6, { "crate", "barrel" }, {
+	rock = { rgb(140, 142, 150), rgb(120, 122, 130), rgb(100, 102, 110) },
+	rockTop = rgb(150, 152, 160),
+	wall = { rgb(170, 172, 180), rgb(150, 152, 160) },
+	roof = { rgb(60, 80, 130) },
+	accent = { rgb(50, 80, 160), rgb(230, 230, 240) },
+	path = rgb(150, 150, 150),
+})
+B.volcanic = derive("desert", "flat", 0, { "crate", "jar" }, {
+	shallows = rgb(110, 170, 190),
+	beach = rgb(80, 74, 72),
+	sand = { rgb(70, 64, 62), rgb(84, 76, 72) },
+	path = rgb(110, 90, 80),
+	rock = { rgb(60, 54, 54), rgb(46, 42, 42), rgb(90, 60, 50) },
+	rockTop = rgb(255, 110, 40),
+	leaf = { rgb(70, 110, 60) },
+	wall = { rgb(110, 90, 80), rgb(96, 80, 72) },
+	roof = { rgb(60, 50, 46) },
+	accent = { rgb(255, 120, 40), rgb(200, 60, 40) },
+})
+B.industrial = derive("desert", "flat", 0, { "crate", "barrel", "barrel" }, {
+	sand = { rgb(160, 150, 136), rgb(146, 136, 124) },
+	path = rgb(110, 104, 98),
+	rock = { rgb(130, 120, 110), rgb(110, 100, 92) },
+	rockTop = rgb(150, 140, 128),
+	wall = { rgb(170, 110, 80), rgb(150, 96, 70), rgb(120, 116, 112) },
+	roof = { rgb(80, 80, 84) },
+	accent = { rgb(200, 160, 60), rgb(90, 90, 96) },
+})
+B.wreck = derive("tropical", "gable", 2, { "crate", "barrel" }, {
+	shallows = rgb(90, 170, 170),
+	sand = { rgb(190, 184, 160), rgb(170, 166, 146) },
+	rock = { rgb(90, 96, 92), rgb(74, 80, 78) },
+	rockTop = rgb(120, 130, 110),
+	leaf = { rgb(80, 110, 70) },
+	wall = { rgb(96, 80, 66), rgb(80, 68, 58) },
+	roof = { rgb(60, 56, 54) },
+	accent = { rgb(150, 230, 200), rgb(40, 40, 40) },
+})
+B.sky = derive("tropical", "gable", 18, { "bush", "jar" }, {
+	shallows = rgb(230, 240, 255), -- cloud banks instead of shallows
+	beach = rgb(240, 244, 250),
+	sand = { rgb(196, 220, 150), rgb(180, 210, 140) },
+	rock = { rgb(210, 214, 224), rgb(190, 196, 210) },
+	rockTop = rgb(150, 210, 120),
+	wall = { rgb(244, 244, 250), rgb(230, 234, 244) },
+	roof = { rgb(90, 150, 210), rgb(240, 200, 100) },
+	accent = { rgb(140, 220, 200), rgb(240, 200, 100) },
+})
+B.frozen = derive("tropical", "gable", 0, { "crate", "jar" }, {
+	shallows = rgb(170, 220, 240),
+	beach = rgb(230, 240, 248),
+	sand = { rgb(244, 248, 252), rgb(230, 238, 246) },
+	path = rgb(200, 210, 220),
+	rock = { rgb(170, 200, 230), rgb(140, 180, 220), rgb(200, 220, 240) },
+	rockTop = rgb(250, 252, 255),
+	trunk = { rgb(90, 70, 56) },
+	leaf = { rgb(40, 90, 70), rgb(50, 110, 80) },
+	wall = { rgb(120, 90, 70), rgb(100, 80, 64) },
+	roof = { rgb(240, 246, 252) },
+})
+B.fog = derive("tropical", "gable", 6, { "bush", "jar" }, {
+	shallows = rgb(140, 170, 180),
+	sand = { rgb(180, 180, 170), rgb(166, 166, 158) },
+	grass = { rgb(100, 130, 100), rgb(90, 116, 92) },
+	rock = { rgb(120, 124, 130), rgb(100, 104, 110) },
+	rockTop = rgb(110, 130, 110),
+	leaf = { rgb(70, 100, 80) },
+	wall = { rgb(150, 150, 156) },
+	roof = { rgb(90, 90, 100) },
+})
+B.ruins = derive("desert", "flat", 10, { "jar", "bush" }, {
+	sand = { rgb(210, 200, 170), rgb(196, 186, 156) },
+	grass = { rgb(110, 160, 90), rgb(96, 146, 80) },
+	rock = { rgb(200, 186, 150), rgb(180, 166, 130) },
+	rockTop = rgb(120, 170, 100),
+	wall = { rgb(214, 200, 164), rgb(200, 186, 150) },
+	roof = { rgb(190, 176, 140) },
+	accent = { rgb(240, 210, 130), rgb(90, 160, 170) },
+})
+B.sunken = derive("tropical", "flat", 0, { "jar", "crate" }, {
+	shallows = rgb(40, 110, 140),
+	beach = rgb(90, 130, 130),
+	sand = { rgb(110, 150, 150), rgb(96, 136, 140) },
+	rock = { rgb(60, 110, 120), rgb(50, 90, 104) },
+	rockTop = rgb(90, 160, 150),
+	leaf = { rgb(40, 140, 120) },
+	wall = { rgb(150, 190, 190), rgb(130, 170, 176) },
+	roof = { rgb(60, 140, 150) },
+	accent = { rgb(90, 230, 220), rgb(240, 220, 150) },
+})
+B.eclipse = derive("tropical", "flat", 4, { "jar" }, {
+	shallows = rgb(70, 60, 120),
+	beach = rgb(120, 110, 150),
+	sand = { rgb(110, 100, 140), rgb(96, 86, 126) },
+	grass = { rgb(80, 70, 120) },
+	rock = { rgb(70, 60, 100), rgb(56, 48, 84) },
+	rockTop = rgb(170, 150, 230),
+	leaf = { rgb(90, 70, 140) },
+	wall = { rgb(60, 50, 80) },
+	roof = { rgb(200, 190, 230) },
+	accent = { rgb(200, 180, 255), rgb(30, 20, 40) },
+})
+B.storm = derive("desert", "flat", 0, { "jar" }, {
+	shallows = rgb(60, 80, 110),
+	beach = rgb(100, 104, 116),
+	sand = { rgb(90, 94, 106), rgb(76, 80, 92) },
+	rock = { rgb(70, 74, 90), rgb(56, 60, 76) },
+	rockTop = rgb(150, 230, 255),
+	wall = { rgb(200, 200, 210) },
+	roof = { rgb(255, 220, 120) },
+	accent = { rgb(150, 230, 255), rgb(255, 220, 120) },
+})
+
 -- Bright midday look. Call once per place (or paste the values into Lighting).
 function IslandStyle.applyLighting()
 	local Lighting = game:GetService("Lighting")

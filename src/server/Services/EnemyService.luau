@@ -32,6 +32,7 @@ local AnnounceService = require(script.Parent.AnnounceService)
 
 type Npc = {
 	def: Enemies.Enemy,
+	spawn: BasePart,
 	model: Model,
 	humanoid: Humanoid,
 	root: BasePart,
@@ -85,7 +86,10 @@ local function template(def: Enemies.Enemy): Model
 	return model
 end
 
-local function spawnNpc(def: Enemies.Enemy, at: Vector3)
+local function spawnNpc(def: Enemies.Enemy, at: Vector3, spawn: BasePart)
+	if not spawn:IsDescendantOf(workspace) then
+		return -- its island is hidden (Hollowmoon outside an eclipse)
+	end
 	local model = template(def):Clone()
 	local humanoid = model:FindFirstChildOfClass("Humanoid") :: Humanoid
 	local root = model:FindFirstChild("HumanoidRootPart") :: BasePart
@@ -110,6 +114,7 @@ local function spawnNpc(def: Enemies.Enemy, at: Vector3)
 
 	local npc: Npc = {
 		def = def,
+		spawn = spawn,
 		model = model,
 		humanoid = humanoid,
 		root = root,
@@ -129,7 +134,7 @@ local function spawnNpc(def: Enemies.Enemy, at: Vector3)
 			model:Destroy()
 		end)
 		task.delay(def.respawn, function()
-			spawnNpc(def, at)
+			spawnNpc(def, at, spawn)
 		end)
 	end)
 end
@@ -289,7 +294,25 @@ local function setupSpawn(spawn: Instance)
 	local count = spawn:GetAttribute("Count")
 	for i = 1, if type(count) == "number" then count else 1 do
 		local offset = if i == 1 then Vector3.zero else Vector3.new(rng:NextNumber(-10, 10), 0, rng:NextNumber(-10, 10))
-		task.spawn(spawnNpc, def, spawn.Position + offset)
+		task.spawn(spawnNpc, def, spawn.Position + offset, spawn)
+	end
+end
+
+-- Called when an island appears or disappears (WeatherService, Vagrant Isles).
+function EnemyService.refreshIsland(island: Instance, visible: boolean)
+	if visible then
+		for _, spawn in island:GetDescendants() do
+			if CollectionService:HasTag(spawn, "EnemySpawn") then
+				setupSpawn(spawn)
+			end
+		end
+	else
+		for model, npc in npcs do
+			if npc.spawn:IsDescendantOf(island) then
+				npcs[model] = nil
+				model:Destroy()
+			end
+		end
 	end
 end
 
@@ -306,7 +329,7 @@ function EnemyService.start()
 	for _, spawn in CollectionService:GetTagged("EnemySpawn") do
 		setupSpawn(spawn)
 	end
-	CollectionService:GetInstanceAddedSignal("EnemySpawn"):Connect(setupSpawn)
+	require(script.Parent.WeatherService).IslandToggled:Connect(EnemyService.refreshIsland)
 
 	task.spawn(function()
 		while true do

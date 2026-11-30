@@ -36,6 +36,11 @@ type Ship = {
 
 local ShipService = {}
 
+local summonedEvent = Instance.new("BindableEvent")
+ShipService.Summoned = summonedEvent.Event -- (player, model)
+local helmEvent = Instance.new("BindableEvent")
+ShipService.TookHelm = helmEvent.Event -- (player, model)
+
 local ships: { [Player]: Ship } = {}
 local shipFolder: Folder
 local rng = Random.new()
@@ -95,6 +100,9 @@ function ShipService.summon(player: Player, dock: BasePart, hullType: string?)
 	seat:GetPropertyChangedSignal("Occupant"):Connect(function()
 		local helmsman = helmsmanOf(seat)
 		ship.helmsman = helmsman
+		if helmsman then
+			helmEvent:Fire(helmsman, model)
+		end
 		if helmsman and os.clock() >= ship.lockedUntil then
 			setOwner(ship, helmsman)
 		else
@@ -110,6 +118,7 @@ function ShipService.summon(player: Player, dock: BasePart, hullType: string?)
 			seat:Sit(humanoid)
 		end)
 	end
+	summonedEvent:Fire(player, model)
 	AnnounceService.toPlayer(player, { text = "W/S: sails   A/D: rudder   R: row   Jump: leave the helm", seconds = 6 })
 end
 

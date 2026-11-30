@@ -33,6 +33,13 @@ export type PlayerData = {
 	discipline: string,
 	disciplines: { [string]: SkillLevel },
 	items: { [string]: number }, -- resources, materials and parts by id
+	quests: { active: { [string]: number }, done: { [string]: boolean } }, -- active: id -> progress
+	reputation: { [string]: number }, -- local faction -> points
+	discovered: { [string]: boolean }, -- hidden spots, by "Island/Spot"
+	titles: { [string]: boolean },
+	title: string?, -- the one shown
+	tutorial: number, -- first-hour step; 0 = finished
+	visitedSeas: { [string]: boolean },
 }
 
 local SCHEMA = 2
@@ -60,6 +67,13 @@ local TEMPLATE: PlayerData = {
 		harpoon = { level = 1, xp = 0 },
 	},
 	items = {},
+	quests = { active = {}, done = {} },
+	reputation = {},
+	discovered = {},
+	titles = {},
+	title = nil,
+	tutorial = 1,
+	visitedSeas = {},
 }
 
 local DataService = {}

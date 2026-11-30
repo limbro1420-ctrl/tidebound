@@ -49,6 +49,9 @@ type LiveFruit = {
 
 local FruitSpawnService = {}
 
+local claimedEvent = Instance.new("BindableEvent")
+FruitSpawnService.Claimed = claimedEvent.Event -- (player, fruitId, rarity)
+
 local remote: RemoteEvent
 local allowAction = Net.rateLimiter(2, 4)
 local rng: Random
@@ -235,6 +238,7 @@ local function claim(player: Player, fruit: LiveFruit)
 	})
 	removeFruit(fruit)
 	sendInventory(player)
+	claimedEvent:Fire(player, fruit.fruitId, fruit.rarity)
 
 	local name = FruitConfig.Fruits[fruit.fruitId].name
 	AnnounceService.toPlayer(player, { text = `You claimed {name}!`, color = Rarity.get(Rarity.Fruit, fruit.rarity).color })
@@ -356,6 +360,40 @@ local function spawnShard(position: Vector3)
 	end)
 end
 
+-- Spawns a fruit of this rarity at the free node nearest `near` that can hold it.
+function FruitSpawnService.spawnNear(near: Vector3, rarity: string): string?
+	local _, eclipse = weather()
+	local best: Node? = nil
+	local bestDist = math.huge
+	for zone, nodes in activeNodes do
+		if FruitRoller.allowed(rarity, zone, eclipse) then
+			for _, node in nodes do
+				if node.part:IsDescendantOf(workspace) and nodeIsFree(node) then
+					local d = (node.part.Position - near).Magnitude
+					if d < bestDist then
+						best, bestDist = node, d
+					end
+				end
+			end
+		end
+	end
+	if not best then
+		return nil
+	end
+	best.lastFired = cycle
+	return FruitSpawnService.spawnAt(best.part.Position + Vector3.new(0, 1.5, 0), rarity, nil, best)
+end
+
+function FruitSpawnService.hasLive(minRarity: string): boolean
+	local min = Rarity.indexOf(Rarity.Fruit, minRarity)
+	for _, fruit in live do
+		if Rarity.indexOf(Rarity.Fruit, fruit.rarity) >= min then
+			return true
+		end
+	end
+	return false
+end
+
 -- One spawn cycle. Returns the new fruit's id, or nil if no node was free.
 function FruitSpawnService.runCycle(): string?
 	cycle += 1
@@ -367,7 +405,7 @@ function FruitSpawnService.runCycle(): string?
 	for _, zone in FruitConfig.Zones do
 		local list = {}
 		for _, node in activeNodes[zone] or {} do
-			if node.part.Parent and nodeIsFree(node) then
+			if node.part:IsDescendantOf(workspace) and nodeIsFree(node) then
 				table.insert(list, node)
 			end
 		end
@@ -481,6 +519,16 @@ function FruitSpawnService.start()
 		total += #nodes
 	end
 	print(`[FruitSpawnService] seed {seed}, {total} active nodes`)
+
+	-- Nodes added later (Vagrant Isles) are always active.
+	for _, zone in FruitConfig.Zones do
+		CollectionService:GetInstanceAddedSignal(FruitConfig.NodeTagPrefix .. zone):Connect(function(inst)
+			if inst:IsA("BasePart") then
+				activeNodes[zone] = activeNodes[zone] or {}
+				table.insert(activeNodes[zone], { part = inst, zone = zone, lastFired = nil })
+			end
+		end)
+	end
 
 	remote.OnServerEvent:Connect(function(player, action, payload)
 		if type(action) ~= "string" or not allowAction(player) then
