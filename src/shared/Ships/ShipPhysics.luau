@@ -12,7 +12,7 @@
 local ShipConfig = require(script.Parent.Parent.Config.ShipConfig)
 local Waves = require(script.Parent.Parent.Ocean.Waves)
 
-export type Input = { throttle: number, steer: number, rowing: boolean }
+export type Input = { throttle: number, steer: number, rowing: boolean, bonus: number? }
 export type State = { speed: number }
 
 local ShipPhysics = {}
@@ -68,7 +68,7 @@ function ShipPhysics.step(ship: Model, dt: number, input: Input, state: State)
 	-- Speed: throttle x wind (or the flat rowing speed), eased by acceleration.
 	local mult = if input.rowing then ShipConfig.RowingFactor else ShipPhysics.windMultiplier(forward)
 	local throttle = math.clamp(input.throttle, -ShipConfig.ReverseFactor, 1)
-	local target = throttle * cfg.speed * mult
+	local target = throttle * cfg.speed * mult * (1 + (input.bonus or 0)) -- helmsman's ship-speed perks
 	local maxDelta = cfg.accel * dt
 	state.speed += math.clamp(target - state.speed, -maxDelta, maxDelta)
 

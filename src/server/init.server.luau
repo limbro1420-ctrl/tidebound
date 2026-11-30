@@ -12,10 +12,15 @@ end
 local order = {
 	"DataService",
 	"AnnounceService",
+	"FxService",
+	"ProgressionService",
+	"CombatService",
+	"EnemyService",
 	"DestinyService",
 	"FruitSpawnService",
 	"ShipService",
 	"OverboardService",
+	"RespawnService",
 }
 
 local loaded = {}

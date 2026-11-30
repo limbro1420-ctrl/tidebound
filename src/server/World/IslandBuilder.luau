@@ -32,6 +32,9 @@ export type Spec = {
 	mesa: boolean?,
 	landmark: string?, -- key in Landmarks below
 	props: number?,
+	enemies: { string }?, -- enemy ids (Shared/Config/Enemies), one camp each
+	boss: string?,
+	campSize: number?,
 }
 
 type Ctx = {
@@ -697,6 +700,74 @@ local function buildFruitNodes(ctx: Ctx, townCenter: Vector3, landmarkPos: Vecto
 end
 
 ----------------------------------------------------------------------------
+-- gameplay markers: enemy camps, the boss arena, a Relic Shrine and the respawn point
+
+local function marker(parent: Instance, name: string, pos: Vector3, tag: string): BasePart
+	local p = block(parent, Vector3.new(2, 1, 2), CFrame.new(pos + Vector3.new(0, 0.5, 0)), Color3.new(1, 1, 1), {
+		decor = true,
+		transparency = 1,
+		shadow = false,
+	})
+	p.Name = name
+	CollectionService:AddTag(p, tag)
+	return p
+end
+
+local function buildGameplay(ctx: Ctx, townCenter: Vector3)
+	local f = folder(ctx.model, "Gameplay")
+	local spec = ctx.spec
+
+	-- Respawn point in town (RespawnService points players here once they've visited).
+	local spawnPos = findSpot(ctx, townCenter, 0, ctx.radius * 0.2) or townCenter
+	local spawn = Instance.new("SpawnLocation")
+	spawn.Name = "Spawn"
+	spawn.Anchored = true
+	spawn.Neutral = true
+	spawn.Enabled = true
+	spawn.Duration = 0
+	spawn.Size = Vector3.new(6, 1, 6)
+	spawn.Material = IslandStyle.Material
+	spawn.Color = ctx.palette.path
+	spawn.CFrame = CFrame.new(spawnPos + Vector3.new(0, 0.5, 0))
+	spawn.Parent = f
+	occupy(ctx, spawnPos, 5)
+
+	-- A Relic Shrine for mastery respecs: a small glowing crystal on a plinth.
+	local shrinePos = findSpot(ctx, townCenter, ctx.radius * 0.15, ctx.radius * 0.35)
+	if shrinePos then
+		block(f, Vector3.new(5, 1, 5), CFrame.new(shrinePos + Vector3.new(0, 0.5, 0)), pick(ctx, ctx.palette.rock))
+		local crystal = block(f, Vector3.new(1.6, 4, 1.6), CFrame.new(shrinePos + Vector3.new(0, 3, 0)) * CFrame.Angles(0, math.rad(45), 0), Color3.fromRGB(240, 210, 130))
+		crystal.Material = Enum.Material.Neon
+		crystal.Name = "RelicShrine"
+		CollectionService:AddTag(crystal, "RelicShrine")
+		occupy(ctx, shrinePos, 4)
+	end
+
+	-- Enemy camps around the island's outer ring, away from the town.
+	for _, enemyId in spec.enemies or {} do
+		for _ = 1, 2 do
+			local pos = findSpot(ctx, ctx.center, ctx.radius * 0.5, ctx.radius * 0.8)
+			if pos then
+				local camp = marker(f, "EnemySpawn", pos, "EnemySpawn")
+				camp:SetAttribute("EnemyId", enemyId)
+				camp:SetAttribute("Count", spec.campSize or 3)
+				occupy(ctx, pos, 8)
+			end
+		end
+	end
+
+	-- The boss waits at the foot of the mesa, or on the far side from the dock.
+	if spec.boss then
+		local arena = if ctx.mesaTop
+			then Vector3.new(ctx.mesaTop.X, ctx.ground, ctx.mesaTop.Z):Lerp(ctx.center, 0.35)
+			else polar(ctx, ctx.radius * 0.6, ctx.dockAngle + math.pi, ctx.ground)
+		local camp = marker(f, "BossSpawn", arena, "EnemySpawn")
+		camp:SetAttribute("EnemyId", spec.boss)
+		camp:SetAttribute("Count", 1)
+	end
+end
+
+----------------------------------------------------------------------------
 
 function IslandBuilder.build(spec: Spec): Model
 	local biome = IslandStyle.Biomes[spec.biome]
@@ -706,6 +777,7 @@ function IslandBuilder.build(spec: Spec): Model
 	model.Name = spec.name
 	model:SetAttribute("IslandSeed", spec.seed)
 	model:SetAttribute("Biome", spec.biome)
+	model:SetAttribute("Radius", spec.radius * 1.15)
 
 	local water = spec.waterLevel or 0
 	local rng = Random.new(spec.seed)
@@ -751,6 +823,7 @@ function IslandBuilder.build(spec: Spec): Model
 	buildPalms(ctx)
 	buildProps(ctx)
 	buildFruitNodes(ctx, townCenter, if spec.landmark then landmarkPos else nil, ctx.dockEnd or dockStart)
+	buildGameplay(ctx, townCenter)
 
 	-- Island LOD for StreamingEnabled (design doc, section 11).
 	model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic

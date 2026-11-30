@@ -7,7 +7,7 @@ local Net = require(ReplicatedStorage:WaitForChild("Shared").Net)
 local Ui = require(script.Ui)
 
 local Controllers = script.Controllers
-for _, name in { "OceanController", "DestinyController", "FruitController", "ShipController" } do
+for _, name in { "OceanController", "DestinyController", "FruitController", "ShipController", "CombatController" } do
 	local controller = require(Controllers:WaitForChild(name) :: ModuleScript) :: any
 	controller.start()
 end

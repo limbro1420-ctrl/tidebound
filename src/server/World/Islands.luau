@@ -21,6 +21,8 @@ local Islands: { [string]: IslandBuilder.Spec } = {
 		palms = 20,
 		rockClusters = 7,
 		landmark = "watch_light",
+		enemies = { "cove_crab", "driftwood_bandit" },
+		boss = "brinejaw",
 	},
 
 	KeshAmmar = {
@@ -34,6 +36,8 @@ local Islands: { [string]: IslandBuilder.Spec } = {
 		palms = 26,
 		rockClusters = 10,
 		landmark = "sun_palace",
+		enemies = { "sand_raider", "sun_court_guard" },
+		boss = "sandglass_sultan",
 	},
 }
 

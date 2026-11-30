@@ -74,7 +74,13 @@ function ShipController.start()
 		-- Only drive while this client actually owns the physics; the server may have taken it back.
 		local hull = ship.PrimaryPart :: BasePart
 		if hull.ReceiveAge == 0 then
-			ShipPhysics.step(ship, dt, { throttle = seat.ThrottleFloat, steer = seat.SteerFloat, rowing = rowing }, state)
+			local bonus = player:GetAttribute("ShipSpeedBonus")
+			ShipPhysics.step(ship, dt, {
+				throttle = seat.ThrottleFloat,
+				steer = seat.SteerFloat,
+				rowing = rowing,
+				bonus = if type(bonus) == "number" then bonus else 0,
+			}, state)
 		end
 
 		if hud then

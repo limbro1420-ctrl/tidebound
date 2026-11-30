@@ -32,6 +32,7 @@ export type PlayerData = {
 	mastery: { [string]: Mastery }, -- per fruit, kept when switching (section 7)
 	discipline: string,
 	disciplines: { [string]: SkillLevel },
+	items: { [string]: number }, -- resources, materials and parts by id
 }
 
 local SCHEMA = 2
@@ -58,6 +59,7 @@ local TEMPLATE: PlayerData = {
 		fist = { level = 1, xp = 0 },
 		harpoon = { level = 1, xp = 0 },
 	},
+	items = {},
 }
 
 local DataService = {}

@@ -32,6 +32,7 @@ local WeightedRandom = require(Shared.Util.WeightedRandom)
 
 local DataService = require(script.Parent.DataService)
 local AnnounceService = require(script.Parent.AnnounceService)
+local CombatService = require(script.Parent.CombatService)
 
 type Node = { part: BasePart, zone: string, lastFired: number? }
 type Channel = { startedAt: number }
@@ -450,7 +451,11 @@ local handlers: { [string]: (Player, DataService.PlayerData, any) -> () } = {
 		-- No Purge Tonic yet: eating replaces the current Resonance (section 7).
 		local entry = table.remove(data.fruit.stored, index) :: DataService.StoredFruit
 		data.fruit.eaten = entry.id
+		if not data.mastery[entry.id] then
+			data.mastery[entry.id] = { level = 1, xp = 0, nodes = {}, awakened = false }
+		end
 		sendInventory(player)
+		CombatService.sendProfile(player)
 		AnnounceService.toPlayer(player, {
 			text = `You ate {FruitConfig.Fruits[entry.id].name}. Its Resonance is yours.`,
 			color = Rarity.get(Rarity.Fruit, entry.rarity).color,

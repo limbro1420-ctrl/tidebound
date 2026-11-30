@@ -60,7 +60,7 @@ ShipConfig.WindShiftSeconds = 20
 ShipConfig.WindShiftMax = math.rad(12)
 
 -- Anti-cheat: server takes the helm back if a ship moves faster than this times its top speed.
-ShipConfig.SpeedTolerance = 1.35
+ShipConfig.SpeedTolerance = 1.7 -- leaves room for ship-speed buffs and mastery perks
 
 ShipConfig.DockTag = "ShipDock"
 
