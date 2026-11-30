@@ -40,6 +40,7 @@ export type Spec = {
 	sea: string?, -- which sea (place) the island belongs to
 	fruitZone: string?, -- every fruit node uses this zone (Vagrant Isles: "Secret")
 	noSpawn: boolean?, -- no respawn point (temporary islands)
+	decor: boolean?, -- false skips the decor layer (trees, stalls, camps...); on by default
 }
 
 type Ctx = {
@@ -1204,6 +1205,626 @@ local function buildGameplay(ctx: Ctx, townCenter: Vector3)
 end
 
 ----------------------------------------------------------------------------
+-- decor: the lived-in layer (trees, shore life, market stalls, camps, biome features).
+-- All of it is decoration: no collisions, touches or queries, and small bits cast no shadow,
+-- so it costs little and never gets in the way of combat, paths or gameplay markers.
+
+local DECOR: PartOpts = { decor = true }
+local TINY: PartOpts = { decor = true, shadow = false }
+
+-- Height of the island's surface at (x, z) from the ground layers, or nil over open water.
+local function surfaceY(ctx: Ctx, x: number, z: number): number?
+	local ground = ctx.model:FindFirstChild("Ground")
+	if not ground then
+		return nil
+	end
+	local best: number? = nil
+	for _, part in ground:GetChildren() do
+		if part:IsA("BasePart") and part.Name ~= "Foam" then
+			local local_ = part.CFrame:PointToObjectSpace(Vector3.new(x, part.Position.Y, z))
+			if math.abs(local_.X) <= part.Size.X / 2 and math.abs(local_.Z) <= part.Size.Z / 2 then
+				local top = part.Position.Y + part.Size.Y / 2
+				if not best or top > best then
+					best = top
+				end
+			end
+		end
+	end
+	if best and best < ctx.water then
+		return nil -- the shallows ring, under water
+	end
+	return best
+end
+
+-- A free spot on the plateau (or on the beach when beach is true).
+local function decorSpot(ctx: Ctx, origin: Vector3, rMin: number, rMax: number, r: number, beach: boolean?): Vector3?
+	for _ = 1, 24 do
+		local pos = inDisc(ctx, origin, rMin, rMax, ctx.ground)
+		local y = surfaceY(ctx, pos.X, pos.Z)
+		if y and isFree(ctx, pos, r) then
+			local onBeach = y < ctx.ground - 1
+			if (beach == true) == onBeach then
+				return Vector3.new(pos.X, y, pos.Z)
+			end
+		end
+	end
+	return nil
+end
+
+local function broadleaf(ctx: Ctx, parent: Instance, pos: Vector3)
+	local p = ctx.palette
+	local model = Instance.new("Model")
+	model.Name = "Tree"
+	local h = rand(ctx, 9, 14)
+	local lean = CFrame.Angles(math.rad(rand(ctx, -6, 6)), rand(ctx, 0, TAU), math.rad(rand(ctx, -6, 6)))
+	local base = CFrame.new(pos) * lean
+	block(model, Vector3.new(1.8, h, 1.8), base * CFrame.new(0, h / 2, 0), pick(ctx, p.trunk), { collide = true })
+	block(model, Vector3.new(2.6, 1.2, 2.6), base * CFrame.new(0, 0.4, 0) * CFrame.Angles(0, math.rad(45), 0), pick(ctx, p.trunk), DECOR) -- root flare
+	-- One branch, then a canopy of tumbled blocks in two leaf tones.
+	block(model, Vector3.new(0.9, 4, 0.9), base * CFrame.new(0, h * 0.6, 0) * CFrame.Angles(0, 0, math.rad(50)) * CFrame.new(0, 2, 0), pick(ctx, p.trunk), DECOR)
+	local top = base * CFrame.new(0, h, 0)
+	for i = 1, ctx.rng:NextInteger(5, 7) do
+		local s = rand(ctx, 4.5, 7.5)
+		local off = if i == 1 then Vector3.new(0, 1.5, 0) else Vector3.new(rand(ctx, -3.5, 3.5), rand(ctx, -1, 2.5), rand(ctx, -3.5, 3.5))
+		block(model, Vector3.new(s, s * 0.8, s), top * CFrame.new(off) * CFrame.Angles(rand(ctx, -0.4, 0.4), rand(ctx, 0, TAU), rand(ctx, -0.4, 0.4)), pick(ctx, p.leaf), DECOR)
+	end
+	model.Parent = parent
+end
+
+local function pine(ctx: Ctx, parent: Instance, pos: Vector3, snowy: boolean)
+	local model = Instance.new("Model")
+	model.Name = "Pine"
+	local h = rand(ctx, 12, 18)
+	local greens = { Color3.fromRGB(46, 104, 72), Color3.fromRGB(38, 92, 64), Color3.fromRGB(56, 116, 80) }
+	local base = CFrame.new(pos + Vector3.new(0, h * 0.25, 0)) * CFrame.Angles(0, rand(ctx, 0, TAU), 0)
+	cone(ctx, model, base, rand(ctx, 3.5, 4.5), h * 0.8, 4, greens)
+	for _, d in model:GetChildren() do
+		if d:IsA("BasePart") then -- the boughs are decoration; only the trunk is solid
+			d.CanCollide = false
+			d.CanQuery = false
+		end
+	end
+	block(model, Vector3.new(1.4, h * 0.35, 1.4), CFrame.new(pos + Vector3.new(0, h * 0.17, 0)), pick(ctx, ctx.palette.trunk), { collide = true })
+	if snowy then
+		for i = 0, 3 do
+			local t = i / 4
+			local s = rand(ctx, 3.5, 4.5) * 2 * (1 - t * 0.85) * 0.7
+			block(model, Vector3.new(s, 0.5, s), base * CFrame.new(0, t * h * 0.8 + h * 0.2, 0) * CFrame.Angles(0, i * 0.5, 0), Color3.fromRGB(248, 250, 255), TINY)
+		end
+	end
+	model.Parent = parent
+end
+
+local function deadTree(ctx: Ctx, parent: Instance, pos: Vector3)
+	local model = Instance.new("Model")
+	model.Name = "DeadTree"
+	local bark = Color3.fromRGB(92, 80, 72):Lerp(Color3.new(0, 0, 0), rand(ctx, 0, 0.3))
+	local h = rand(ctx, 7, 12)
+	local base = CFrame.new(pos) * CFrame.Angles(math.rad(rand(ctx, -8, 8)), rand(ctx, 0, TAU), math.rad(rand(ctx, -8, 8)))
+	block(model, Vector3.new(1.3, h, 1.3), base * CFrame.new(0, h / 2, 0), bark, { collide = true })
+	for i = 1, ctx.rng:NextInteger(3, 5) do
+		local y = h * rand(ctx, 0.45, 0.95)
+		local len = rand(ctx, 2.5, 5)
+		local side = if i % 2 == 0 then 1 else -1
+		block(model, Vector3.new(0.5, len, 0.5), base * CFrame.new(0, y, 0) * CFrame.Angles(rand(ctx, -0.5, 0.5), i * 1.7, side * math.rad(rand(ctx, 35, 65))) * CFrame.new(0, len / 2, 0), bark, TINY)
+	end
+	model.Parent = parent
+end
+
+local function campfire(ctx: Ctx, parent: Instance, pos: Vector3)
+	local model = Instance.new("Model")
+	model.Name = "Campfire"
+	for i = 0, 6 do
+		local a = i / 7 * TAU
+		block(model, Vector3.new(1.1, 0.7, 1.1), CFrame.new(pos + Vector3.new(math.cos(a) * 2, 0.3, math.sin(a) * 2)) * CFrame.Angles(0, a, 0), pick(ctx, ctx.palette.rock), TINY)
+	end
+	for i = 0, 2 do
+		block(model, Vector3.new(0.6, 0.6, 3), CFrame.new(pos + Vector3.new(0, 0.5, 0)) * CFrame.Angles(0, i * TAU / 3, math.rad(12)), Color3.fromRGB(90, 60, 40), TINY)
+	end
+	local coals = block(model, Vector3.new(1.4, 0.3, 1.4), CFrame.new(pos + Vector3.new(0, 0.35, 0)), Color3.fromRGB(255, 120, 40), TINY)
+	coals.Material = Enum.Material.Neon
+	coals.Name = "Coals"
+	local fire = Instance.new("ParticleEmitter")
+	fire.Texture = "rbxasset://textures/particles/fire_main.dds"
+	fire.Rate = 18
+	fire.Lifetime = NumberRange.new(0.6, 1.1)
+	fire.Speed = NumberRange.new(3, 5)
+	fire.SpreadAngle = Vector2.new(12, 12)
+	fire.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.6), NumberSequenceKeypoint.new(1, 0.2) })
+	fire.Color = ColorSequence.new(Color3.fromRGB(255, 200, 90), Color3.fromRGB(255, 80, 30))
+	fire.LightEmission = 1
+	fire.Transparency = NumberSequence.new(0.1, 1)
+	fire.EmissionDirection = Enum.NormalId.Top
+	fire.Parent = coals
+	local smoke = Instance.new("ParticleEmitter")
+	smoke.Texture = "rbxasset://textures/particles/smoke_main.dds"
+	smoke.Rate = 2
+	smoke.Lifetime = NumberRange.new(3, 5)
+	smoke.Speed = NumberRange.new(3, 5)
+	smoke.Size = NumberSequence.new(1, 4)
+	smoke.Color = ColorSequence.new(Color3.fromRGB(120, 120, 120))
+	smoke.Transparency = NumberSequence.new(0.6, 1)
+	smoke.EmissionDirection = Enum.NormalId.Top
+	smoke.Parent = coals
+	local light = Instance.new("PointLight")
+	light.Color = Color3.fromRGB(255, 160, 80)
+	light.Range = 18
+	light.Brightness = 1.6
+	light.Shadows = false
+	light.Parent = coals
+	CollectionService:AddTag(coals, "Campfire") -- clients make the light flicker
+	model.Parent = parent
+end
+
+local function tent(ctx: Ctx, parent: Instance, pos: Vector3, facing: Vector3)
+	local model = Instance.new("Model")
+	model.Name = "Tent"
+	local cloth = pick(ctx, ctx.palette.accent):Lerp(Color3.fromRGB(90, 80, 70), 0.45)
+	local base = CFrame.lookAt(pos, pos + facing)
+	local w, d, h = 6, 7, 4.5
+	-- Two wedges back to back make an A-frame.
+	block(model, Vector3.new(d, h, w / 2), base * CFrame.new(0, h / 2, -w / 4) * CFrame.Angles(0, math.pi / 2, 0), cloth, { wedge = true, decor = true })
+	block(model, Vector3.new(d, h, w / 2), base * CFrame.new(0, h / 2, w / 4) * CFrame.Angles(0, -math.pi / 2, 0), cloth:Lerp(Color3.new(0, 0, 0), 0.1), { wedge = true, decor = true })
+	block(model, Vector3.new(0.3, h + 0.6, 0.3), base * CFrame.new(-d / 2, h / 2, 0), ctx.palette.post, TINY)
+	block(model, Vector3.new(0.3, h + 0.6, 0.3), base * CFrame.new(d / 2, h / 2, 0), ctx.palette.post, TINY)
+	block(model, Vector3.new(0.1, h * 0.8, 1.6), base * CFrame.new(-d / 2 - 0.05, h * 0.4, 0), Color3.fromRGB(40, 32, 30), TINY) -- dark doorway
+	model.Parent = parent
+end
+
+local function weaponRack(ctx: Ctx, parent: Instance, pos: Vector3, facing: Vector3)
+	local base = CFrame.lookAt(pos, pos + facing)
+	for _, x in { -1.6, 1.6 } do
+		block(parent, Vector3.new(0.4, 3.2, 0.4), base * CFrame.new(x, 1.6, 0), ctx.palette.post, TINY)
+	end
+	block(parent, Vector3.new(3.8, 0.3, 0.3), base * CFrame.new(0, 2.8, 0), ctx.palette.post, TINY)
+	for i = -1, 1 do
+		local blade = block(parent, Vector3.new(0.15, 2.6, 0.4), base * CFrame.new(i * 0.9, 1.6, -0.25) * CFrame.Angles(math.rad(-12), 0, 0), Color3.fromRGB(200, 205, 215), TINY)
+		blade.Material = Enum.Material.Metal
+	end
+end
+
+local function stall(ctx: Ctx, parent: Instance, pos: Vector3, facing: Vector3)
+	local model = Instance.new("Model")
+	model.Name = "MarketStall"
+	local p = ctx.palette
+	local base = CFrame.lookAt(pos, pos + facing)
+	block(model, Vector3.new(7, 2.6, 2.6), base * CFrame.new(0, 1.3, -1.2), pick(ctx, p.plank), { collide = true })
+	for _, c in { { -3.3, -2.4 }, { 3.3, -2.4 }, { -3.3, 2.2 }, { 3.3, 2.2 } } do
+		block(model, Vector3.new(0.45, 6.5, 0.45), base * CFrame.new(c[1], 3.25, c[2]), p.post, TINY)
+	end
+	-- A striped awning: alternate the island's accent with white.
+	local accent = pick(ctx, p.accent)
+	for i = 0, 4 do
+		local color = if i % 2 == 0 then accent else Color3.fromRGB(245, 240, 228)
+		block(model, Vector3.new(1.5, 0.25, 5.8), base * CFrame.new(-3 + i * 1.5, 6.6, 0) * CFrame.Angles(math.rad(-12), 0, 0), color, DECOR)
+	end
+	-- Goods on the counter.
+	local goods = { Color3.fromRGB(230, 80, 60), Color3.fromRGB(250, 190, 60), Color3.fromRGB(120, 190, 80), Color3.fromRGB(240, 150, 60), Color3.fromRGB(150, 90, 160) }
+	for i = 1, 6 do
+		block(model, Vector3.new(0.7, 0.7, 0.7), base * CFrame.new(-2.8 + i * 0.85, 2.95, -1.2 + rand(ctx, -0.6, 0.6)) * CFrame.Angles(rand(ctx, 0, 1), rand(ctx, 0, TAU), 0), goods[ctx.rng:NextInteger(1, #goods)], TINY)
+	end
+	block(model, Vector3.new(2.2, 1.6, 2.2), base * CFrame.new(4.6, 0.8, -0.5) * CFrame.Angles(0, 0.3, 0), pick(ctx, p.plank), DECOR) -- crate beside
+	model.Parent = parent
+end
+
+local function bench(ctx: Ctx, parent: Instance, pos: Vector3, facing: Vector3)
+	local base = CFrame.lookAt(pos, pos + facing)
+	block(parent, Vector3.new(5, 0.4, 1.4), base * CFrame.new(0, 1.5, 0), pick(ctx, ctx.palette.plank), DECOR)
+	block(parent, Vector3.new(5, 1.2, 0.3), base * CFrame.new(0, 2.4, 0.6), pick(ctx, ctx.palette.plank), DECOR)
+	for _, x in { -2, 2 } do
+		block(parent, Vector3.new(0.4, 1.4, 1.2), base * CFrame.new(x, 0.7, 0), ctx.palette.post, TINY)
+	end
+end
+
+local function well(ctx: Ctx, parent: Instance, pos: Vector3)
+	local model = Instance.new("Model")
+	model.Name = "Well"
+	local stone = ctx.palette.rock
+	for i = 0, 7 do
+		local a = i / 8 * TAU
+		block(model, Vector3.new(2.2, 2.6, 1), CFrame.new(pos + Vector3.new(math.cos(a) * 2.6, 1.3, math.sin(a) * 2.6)) * CFrame.Angles(0, -a + math.pi / 2, 0), pick(ctx, stone), { collide = true })
+	end
+	local water = block(model, Vector3.new(4.4, 0.2, 4.4), CFrame.new(pos + Vector3.new(0, 1.8, 0)), ctx.palette.shallows, TINY)
+	water.Material = Enum.Material.Glass
+	water.Transparency = 0.2
+	for _, x in { -2.8, 2.8 } do
+		block(model, Vector3.new(0.5, 6, 0.5), CFrame.new(pos + Vector3.new(x, 3, 0)), ctx.palette.post, TINY)
+	end
+	block(model, Vector3.new(7, 0.4, 3.2), CFrame.new(pos + Vector3.new(0, 6.2, -0.8)) * CFrame.Angles(math.rad(-25), 0, 0), pick(ctx, ctx.palette.roof), DECOR)
+	block(model, Vector3.new(7, 0.4, 3.2), CFrame.new(pos + Vector3.new(0, 6.2, 0.8)) * CFrame.Angles(math.rad(25), 0, 0), pick(ctx, ctx.palette.roof), DECOR)
+	block(model, Vector3.new(5.4, 0.4, 0.4), CFrame.new(pos + Vector3.new(0, 4.4, 0)), ctx.palette.post, TINY) -- winch
+	block(model, Vector3.new(0.9, 0.9, 0.9), CFrame.new(pos + Vector3.new(0.4, 3.2, 0)), Color3.fromRGB(110, 80, 56), TINY) -- bucket
+	model.Parent = parent
+end
+
+local function laundry(ctx: Ctx, parent: Instance, pos: Vector3, facing: Vector3)
+	local base = CFrame.lookAt(pos, pos + facing)
+	local span = rand(ctx, 9, 12)
+	for _, x in { -span / 2, span / 2 } do
+		block(parent, Vector3.new(0.4, 6, 0.4), base * CFrame.new(x, 3, 0), ctx.palette.post, TINY)
+	end
+	block(parent, Vector3.new(span, 0.1, 0.1), base * CFrame.new(0, 5.6, 0), ctx.palette.rope, TINY)
+	local cloths = { Color3.fromRGB(245, 240, 228), Color3.fromRGB(200, 90, 80), Color3.fromRGB(90, 130, 190), Color3.fromRGB(240, 200, 90) }
+	local x = -span / 2 + 1.4
+	while x < span / 2 - 1.2 do
+		local w = rand(ctx, 1.2, 2.2)
+		block(parent, Vector3.new(w, rand(ctx, 1.6, 2.6), 0.08), base * CFrame.new(x + w / 2, 4.4, 0), cloths[ctx.rng:NextInteger(1, #cloths)], TINY)
+		x += w + rand(ctx, 0.4, 1)
+	end
+end
+
+local function planter(ctx: Ctx, parent: Instance, pos: Vector3)
+	block(parent, Vector3.new(3, 1.2, 1.4), CFrame.new(pos + Vector3.new(0, 0.6, 0)) * CFrame.Angles(0, rand(ctx, 0, TAU), 0), pick(ctx, ctx.palette.plank), DECOR)
+	local petals = { Color3.fromRGB(255, 120, 140), Color3.fromRGB(255, 220, 90), Color3.fromRGB(240, 240, 255), Color3.fromRGB(170, 130, 255) }
+	for _ = 1, 4 do
+		block(parent, Vector3.new(0.7, 0.6, 0.7), CFrame.new(pos + Vector3.new(rand(ctx, -1, 1), 1.5, rand(ctx, -0.4, 0.4))) * CFrame.Angles(0, rand(ctx, 0, TAU), 0), petals[ctx.rng:NextInteger(1, #petals)], TINY)
+	end
+end
+
+local function rowboat(ctx: Ctx, parent: Instance, cf: CFrame)
+	local model = Instance.new("Model")
+	model.Name = "Rowboat"
+	local wood = pick(ctx, ctx.palette.plank)
+	local hull = wood:Lerp(Color3.new(0, 0, 0), 0.15)
+	block(model, Vector3.new(3.2, 0.4, 7), cf * CFrame.new(0, 0, 0), hull, DECOR)
+	for _, x in { -1.6, 1.6 } do
+		block(model, Vector3.new(0.3, 1.2, 7), cf * CFrame.new(x, 0.6, 0), wood, DECOR)
+	end
+	block(model, Vector3.new(3.2, 1.2, 0.3), cf * CFrame.new(0, 0.6, 3.4), wood, DECOR)
+	block(model, Vector3.new(3.2, 1.2, 2.2), cf * CFrame.new(0, 0.6, -4.5) * CFrame.Angles(0, math.pi, 0), wood, { wedge = true, decor = true }) -- bow
+	block(model, Vector3.new(3, 0.25, 0.9), cf * CFrame.new(0, 0.9, 0.5), pick(ctx, ctx.palette.plank), TINY) -- thwart
+	block(model, Vector3.new(0.2, 0.2, 6), cf * CFrame.new(1.2, 1.1, 0) * CFrame.Angles(0, 0.15, 0), Color3.fromRGB(150, 110, 70), TINY) -- oar
+	model.Parent = parent
+end
+
+local function shoreBits(ctx: Ctx, parent: Instance)
+	-- Driftwood, shells, tide pools and pebbles on the wet-sand step.
+	for _ = 1, 4 do
+		local pos = decorSpot(ctx, ctx.center, ctx.radius * 0.7, ctx.radius * 1.05, 2, true)
+		if pos then
+			block(parent, Vector3.new(rand(ctx, 4, 7), 0.9, 0.9), CFrame.new(pos + Vector3.new(0, 0.35, 0)) * CFrame.Angles(0, rand(ctx, 0, TAU), 0), Color3.fromRGB(190, 170, 140), { shape = Enum.PartType.Cylinder, decor = true })
+		end
+	end
+	local shells = { Color3.fromRGB(255, 220, 210), Color3.fromRGB(250, 200, 160), Color3.fromRGB(240, 240, 235), Color3.fromRGB(255, 170, 150) }
+	for _ = 1, 10 do
+		local pos = decorSpot(ctx, ctx.center, ctx.radius * 0.7, ctx.radius * 1.05, 0.5, true)
+		if pos then
+			block(parent, Vector3.new(0.6, 0.3, 0.6), CFrame.new(pos + Vector3.new(0, 0.1, 0)) * CFrame.Angles(0, rand(ctx, 0, TAU), 0), shells[ctx.rng:NextInteger(1, #shells)], { wedge = true, decor = true, shadow = false })
+		end
+	end
+	for _ = 1, 3 do
+		local pos = decorSpot(ctx, ctx.center, ctx.radius * 0.7, ctx.radius * 1.05, 3, true)
+		if pos then
+			local pool = block(parent, Vector3.new(0.12, rand(ctx, 3, 5), rand(ctx, 3, 5)), CFrame.new(pos + Vector3.new(0, 0.02, 0)) * CFrame.Angles(0, 0, math.pi / 2), ctx.palette.shallows, { shape = Enum.PartType.Cylinder, decor = true, shadow = false })
+			pool.Material = Enum.Material.Glass
+			pool.Transparency = 0.25
+			for i = 0, 4 do
+				local a = i / 5 * TAU
+				block(parent, Vector3.new(0.8, 0.5, 0.8), CFrame.new(pos + Vector3.new(math.cos(a) * 2.2, 0.15, math.sin(a) * 2.2)) * CFrame.Angles(0, a, 0), pick(ctx, ctx.palette.rock), TINY)
+			end
+			occupy(ctx, pos, 3)
+		end
+	end
+end
+
+local function grassTufts(ctx: Ctx, parent: Instance, count: number)
+	for _ = 1, count do
+		local pos = decorSpot(ctx, ctx.center, 0, ctx.radius * 0.8, 0.5)
+		if pos then
+			local green = pick(ctx, ctx.palette.grass)
+			for i = 0, 2 do
+				block(parent, Vector3.new(0.15, rand(ctx, 1, 1.8), 0.7), CFrame.new(pos + Vector3.new(0, 0.6, 0)) * CFrame.Angles(0, i * 2.1 + rand(ctx, 0, 1), math.rad(rand(ctx, -20, 20))), green, { wedge = true, decor = true, shadow = false })
+			end
+		end
+	end
+end
+
+-- Biome features: the details that make each kind of island read differently up close.
+local Features: { [string]: (Ctx, Instance, Vector3) -> () } = {
+	iceCrystal = function(ctx, parent, pos)
+		for i = 1, ctx.rng:NextInteger(3, 5) do
+			local h = rand(ctx, 2, 6)
+			local c = block(parent, Vector3.new(rand(ctx, 0.8, 1.6), h, rand(ctx, 0.8, 1.6)), CFrame.new(pos + Vector3.new(rand(ctx, -1.5, 1.5), h / 2 - 0.3, rand(ctx, -1.5, 1.5))) * CFrame.Angles(rand(ctx, -0.4, 0.4), rand(ctx, 0, TAU), rand(ctx, -0.4, 0.4)), Color3.fromRGB(170, 220, 255), DECOR)
+			c.Material = Enum.Material.Glass
+			c.Transparency = if i % 2 == 0 then 0.35 else 0.15
+		end
+	end,
+	snowDrift = function(ctx, parent, pos)
+		for _ = 1, 3 do
+			local s = rand(ctx, 3, 6)
+			block(parent, Vector3.new(s, s * 0.3, s * 0.7), CFrame.new(pos + Vector3.new(rand(ctx, -2, 2), s * 0.1, rand(ctx, -2, 2))) * CFrame.Angles(0, rand(ctx, 0, TAU), 0), Color3.fromRGB(246, 249, 255), TINY)
+		end
+	end,
+	lavaCrack = function(ctx, parent, pos)
+		local a = rand(ctx, 0, TAU)
+		for i = 0, ctx.rng:NextInteger(3, 5) do
+			local seg = block(parent, Vector3.new(0.5, 0.12, rand(ctx, 2, 4)), CFrame.new(pos + Vector3.new(math.cos(a) * i * 2.5, 0.05, math.sin(a) * i * 2.5)) * CFrame.Angles(0, -a + rand(ctx, -0.6, 0.6), 0), Color3.fromRGB(255, 110, 30), TINY)
+			seg.Material = Enum.Material.Neon
+		end
+	end,
+	vent = function(ctx, parent, pos)
+		for i = 0, 5 do
+			local ang = i / 6 * TAU
+			block(parent, Vector3.new(1.4, 1.2, 1.4), CFrame.new(pos + Vector3.new(math.cos(ang) * 1.6, 0.5, math.sin(ang) * 1.6)) * CFrame.Angles(0, ang, 0.2), Color3.fromRGB(60, 52, 50), TINY)
+		end
+		local core = block(parent, Vector3.new(1.6, 0.3, 1.6), CFrame.new(pos + Vector3.new(0, 0.6, 0)), Color3.fromRGB(255, 120, 40), TINY)
+		core.Material = Enum.Material.Neon
+		local smoke = Instance.new("ParticleEmitter")
+		smoke.Texture = "rbxasset://textures/particles/smoke_main.dds"
+		smoke.Rate = 3
+		smoke.Lifetime = NumberRange.new(4, 6)
+		smoke.Speed = NumberRange.new(3, 6)
+		smoke.Size = NumberSequence.new(1.5, 6)
+		smoke.Color = ColorSequence.new(Color3.fromRGB(90, 86, 84))
+		smoke.Transparency = NumberSequence.new(0.5, 1)
+		smoke.EmissionDirection = Enum.NormalId.Top
+		smoke.Parent = core
+	end,
+	fern = function(ctx, parent, pos)
+		local green = pick(ctx, ctx.palette.leaf)
+		for i = 0, 5 do
+			block(parent, Vector3.new(0.6, 0.2, rand(ctx, 2.5, 3.5)), CFrame.new(pos + Vector3.new(0, 0.6, 0)) * CFrame.Angles(0, i / 6 * TAU, 0) * CFrame.Angles(math.rad(25), 0, 0) * CFrame.new(0, 0, -1.4), green, TINY)
+		end
+	end,
+	flowerBush = function(ctx, parent, pos)
+		local s = rand(ctx, 2.5, 3.5)
+		block(parent, Vector3.new(s, s * 0.75, s), CFrame.new(pos + Vector3.new(0, s * 0.3, 0)) * CFrame.Angles(0, rand(ctx, 0, TAU), 0), pick(ctx, ctx.palette.leaf), DECOR)
+		local petal = ({ Color3.fromRGB(255, 120, 150), Color3.fromRGB(255, 230, 110), Color3.fromRGB(255, 255, 255), Color3.fromRGB(255, 150, 80) })[ctx.rng:NextInteger(1, 4)]
+		for _ = 1, 5 do
+			block(parent, Vector3.new(0.55, 0.55, 0.55), CFrame.new(pos + Vector3.new(rand(ctx, -s / 2, s / 2), s * 0.6, rand(ctx, -s / 2, s / 2))) * CFrame.Angles(0, rand(ctx, 0, TAU), math.rad(45)), petal, TINY)
+		end
+	end,
+	mushroom = function(ctx, parent, pos)
+		local glow = ctx.spec.biome == "eclipse" or ctx.spec.biome == "fog"
+		for _ = 1, ctx.rng:NextInteger(2, 4) do
+			local h = rand(ctx, 0.8, 2.2)
+			local at = pos + Vector3.new(rand(ctx, -1.5, 1.5), 0, rand(ctx, -1.5, 1.5))
+			block(parent, Vector3.new(0.4, h, 0.4), CFrame.new(at + Vector3.new(0, h / 2, 0)), Color3.fromRGB(236, 230, 214), TINY)
+			local cap = block(parent, Vector3.new(h * 0.9, 0.4, h * 0.9), CFrame.new(at + Vector3.new(0, h, 0)) * CFrame.Angles(0, rand(ctx, 0, TAU), 0), if glow then Color3.fromRGB(170, 120, 255) else Color3.fromRGB(210, 70, 60), TINY)
+			if glow then
+				cap.Material = Enum.Material.Neon
+			end
+		end
+	end,
+	coral = function(ctx, parent, pos)
+		local colors = { Color3.fromRGB(255, 120, 130), Color3.fromRGB(255, 170, 90), Color3.fromRGB(190, 120, 230), Color3.fromRGB(110, 210, 200) }
+		local c = colors[ctx.rng:NextInteger(1, #colors)]
+		for _ = 1, ctx.rng:NextInteger(3, 5) do
+			local h = rand(ctx, 1.2, 2.8)
+			block(parent, Vector3.new(0.5, h, 0.5), CFrame.new(pos + Vector3.new(rand(ctx, -1, 1), h / 2, rand(ctx, -1, 1))) * CFrame.Angles(rand(ctx, -0.5, 0.5), 0, rand(ctx, -0.5, 0.5)), c, TINY)
+		end
+	end,
+	ruin = function(ctx, parent, pos)
+		local stone = pick(ctx, ctx.palette.wall)
+		column(ctx, parent, CFrame.new(pos) * CFrame.Angles(0, rand(ctx, 0, TAU), 0), rand(ctx, 6, 10), 2, stone, true)
+		-- Its fallen top, half buried.
+		block(parent, Vector3.new(2, 2, rand(ctx, 4, 6)), CFrame.new(pos + Vector3.new(rand(ctx, 3, 5), 0.6, rand(ctx, -2, 2))) * CFrame.Angles(0.1, rand(ctx, 0, TAU), 0.15), stone, DECOR)
+	end,
+	debris = function(ctx, parent, pos)
+		local wood = Color3.fromRGB(96, 74, 58)
+		for _ = 1, ctx.rng:NextInteger(3, 5) do
+			block(parent, Vector3.new(rand(ctx, 0.8, 1.4), 0.4, rand(ctx, 4, 8)), CFrame.new(pos + Vector3.new(rand(ctx, -3, 3), 0.5, rand(ctx, -3, 3))) * CFrame.Angles(rand(ctx, -0.3, 0.3), rand(ctx, 0, TAU), rand(ctx, -0.6, 0.6)), wood, DECOR)
+		end
+		block(parent, Vector3.new(1.2, rand(ctx, 4, 7), 1.2), CFrame.new(pos + Vector3.new(0, 2, 0)) * CFrame.Angles(rand(ctx, -0.5, 0.5), 0, rand(ctx, -0.5, 0.5)), wood, DECOR) -- a mast stump
+	end,
+	dryShrub = function(ctx, parent, pos)
+		local dry = Color3.fromRGB(160, 130, 80)
+		for i = 0, 4 do
+			block(parent, Vector3.new(0.2, rand(ctx, 1.2, 2.2), 0.2), CFrame.new(pos + Vector3.new(0, 0.6, 0)) * CFrame.Angles(math.rad(rand(ctx, 20, 45)), i * 1.3, 0), dry, TINY)
+		end
+	end,
+	pipe = function(ctx, parent, pos)
+		local metal = Color3.fromRGB(120, 110, 104)
+		local a = rand(ctx, 0, TAU)
+		local p1 = block(parent, Vector3.new(rand(ctx, 6, 10), 1.2, 1.2), CFrame.new(pos + Vector3.new(0, 0.7, 0)) * CFrame.Angles(0, a, 0), metal, { shape = Enum.PartType.Cylinder, decor = true })
+		p1.Material = Enum.Material.CorrodedMetal
+		local valve = block(parent, Vector3.new(0.3, 1.4, 1.4), CFrame.new(pos + Vector3.new(0, 1.6, 0)) * CFrame.Angles(0, a, math.pi / 2), Color3.fromRGB(170, 60, 50), { shape = Enum.PartType.Cylinder, decor = true, shadow = false })
+		valve.Material = Enum.Material.Metal
+	end,
+}
+
+local BIOME_DECOR: { [string]: { trees: string?, treeCount: number, features: { string }, featureCount: number } } = {
+	tropical = { trees = "broadleaf", treeCount = 6, features = { "fern", "flowerBush" }, featureCount = 8 },
+	jungle = { trees = "broadleaf", treeCount = 14, features = { "fern", "fern", "flowerBush", "mushroom" }, featureCount = 14 },
+	haven = { trees = "broadleaf", treeCount = 5, features = { "flowerBush" }, featureCount = 6 },
+	reef = { trees = "broadleaf", treeCount = 3, features = { "coral", "coral", "fern" }, featureCount = 10 },
+	fortress = { trees = "broadleaf", treeCount = 3, features = { "flowerBush" }, featureCount = 4 },
+	sky = { trees = "broadleaf", treeCount = 6, features = { "flowerBush", "fern" }, featureCount = 10 },
+	desert = { features = { "dryShrub", "ruin" }, treeCount = 0, featureCount = 6 },
+	ruins = { trees = "broadleaf", treeCount = 3, features = { "ruin", "ruin", "fern" }, featureCount = 10 },
+	industrial = { features = { "pipe", "pipe", "dryShrub" }, treeCount = 0, featureCount = 8 },
+	volcanic = { trees = "dead", treeCount = 5, features = { "lavaCrack", "lavaCrack", "vent" }, featureCount = 10 },
+	frozen = { trees = "pineSnow", treeCount = 12, features = { "iceCrystal", "snowDrift" }, featureCount = 12 },
+	fog = { trees = "pine", treeCount = 8, features = { "mushroom", "fern" }, featureCount = 10 },
+	wreck = { trees = "dead", treeCount = 4, features = { "debris", "debris" }, featureCount = 8 },
+	sunken = { trees = "dead", treeCount = 3, features = { "coral", "ruin" }, featureCount = 10 },
+	eclipse = { trees = "dead", treeCount = 5, features = { "mushroom", "ruin" }, featureCount = 10 },
+	storm = { trees = "dead", treeCount = 4, features = { "debris", "dryShrub" }, featureCount = 6 },
+}
+
+local function buildDecor(ctx: Ctx, townCenter: Vector3, dockStart: Vector3)
+	local f = folder(ctx.model, "Decor")
+	local style = BIOME_DECOR[ctx.spec.biome] or BIOME_DECOR.tropical
+
+	-- Trees.
+	for _ = 1, style.treeCount do
+		local pos = decorSpot(ctx, ctx.center, ctx.radius * 0.25, ctx.radius * 0.8, 4)
+		if pos then
+			if style.trees == "broadleaf" then
+				broadleaf(ctx, f, pos)
+			elseif style.trees == "pine" or style.trees == "pineSnow" then
+				pine(ctx, f, pos, style.trees == "pineSnow")
+			elseif style.trees == "dead" then
+				deadTree(ctx, f, pos)
+			end
+			occupy(ctx, pos, 4)
+		end
+	end
+
+	-- Biome features.
+	for _ = 1, style.featureCount do
+		local pos = decorSpot(ctx, ctx.center, ctx.radius * 0.15, ctx.radius * 0.85, 3)
+		if pos then
+			Features[style.features[ctx.rng:NextInteger(1, #style.features)]](ctx, f, pos)
+			occupy(ctx, pos, 3)
+		end
+	end
+
+	-- The shore and the grass.
+	shoreBits(ctx, f)
+	if ctx.biome.grassPatches > 0 then
+		grassTufts(ctx, f, math.min(30, ctx.biome.grassPatches * 2))
+	end
+
+	-- Town life, only on lived-in islands.
+	if not ctx.spec.noSpawn and (ctx.spec.houses or 14) > 0 then
+		local toDock = (dockStart - townCenter) * Vector3.new(1, 0, 1)
+		local facing = if toDock.Magnitude > 1 then toDock.Unit else Vector3.xAxis
+		local townR = ctx.radius * 0.4
+		local function place(r: number, fn: (Vector3) -> ())
+			local pos = decorSpot(ctx, townCenter, 6, townR, r)
+			if pos then
+				fn(pos)
+				occupy(ctx, pos, r)
+			end
+		end
+		for _ = 1, ctx.rng:NextInteger(2, 3) do
+			place(5, function(pos)
+				stall(ctx, f, pos, facing)
+			end)
+		end
+		place(4, function(pos)
+			well(ctx, f, pos)
+		end)
+		for _ = 1, 3 do
+			place(3, function(pos)
+				bench(ctx, f, pos, (townCenter - pos) * Vector3.new(1, 0, 1) + Vector3.new(0.01, 0, 0))
+			end)
+		end
+		place(6, function(pos)
+			laundry(ctx, f, pos, Vector3.new(ctx.rng:NextNumber(-1, 1), 0, ctx.rng:NextNumber(-1, 1)) + Vector3.new(0.01, 0, 0))
+		end)
+		for _ = 1, 3 do
+			place(2, function(pos)
+				planter(ctx, f, pos)
+			end)
+		end
+	end
+
+	-- Moored rowboats beside the pier.
+	if not ctx.spec.altitude and ctx.dockEnd then
+		local dir = Vector3.new(math.cos(ctx.dockAngle), 0, math.sin(ctx.dockAngle))
+		local side = dir:Cross(Vector3.yAxis)
+		for i = 1, ctx.rng:NextInteger(1, 2) do
+			local along = dockStart + dir * (14 + i * 12)
+			local s = if i % 2 == 0 then 1 else -1
+			local at = Vector3.new(along.X, ctx.water + 0.4, along.Z) + side * s * 10
+			rowboat(ctx, f, CFrame.lookAt(at, at + dir) * CFrame.Angles(0, rand(ctx, -0.3, 0.3), 0))
+		end
+	end
+
+	-- Enemy camps: a fire, a tent or two and a weapon rack around each spawn.
+	local gameplay = ctx.model:FindFirstChild("Gameplay")
+	if gameplay then
+		for _, spawn in gameplay:GetChildren() do
+			if spawn:IsA("BasePart") and spawn.Name == "EnemySpawn" then
+				local at = Vector3.new(spawn.Position.X, ctx.ground, spawn.Position.Z)
+				local y = surfaceY(ctx, at.X + 3, at.Z + 3)
+				if y then
+					campfire(ctx, f, Vector3.new(at.X + 3, y, at.Z + 3))
+				end
+				for k = 1, ctx.rng:NextInteger(1, 2) do
+					local a = rand(ctx, 0, TAU)
+					local pos = at + Vector3.new(math.cos(a) * 10, 0, math.sin(a) * 10)
+					local ty = surfaceY(ctx, pos.X, pos.Z)
+					if ty and isFree(ctx, pos, 4) then
+						local p2 = Vector3.new(pos.X, ty, pos.Z)
+						if k == 1 then
+							tent(ctx, f, p2, (at - p2) * Vector3.new(1, 0, 1))
+						else
+							weaponRack(ctx, f, p2, (at - p2) * Vector3.new(1, 0, 1))
+						end
+						occupy(ctx, pos, 4)
+					end
+				end
+			end
+		end
+	end
+end
+
+----------------------------------------------------------------------------
+-- surfaces: real material textures on the low-poly shapes (IslandStyle.Textured)
+
+local function material(name: string, fallback: Enum.Material): Enum.Material
+	local ok, value = pcall(function()
+		return (Enum.Material :: any)[name]
+	end)
+	return if ok and value then value else fallback
+end
+
+local function colorDist(a: Color3, b: Color3): number
+	return math.abs(a.R - b.R) + math.abs(a.G - b.G) + math.abs(a.B - b.B)
+end
+
+local function applyMaterials(ctx: Ctx)
+	if not IslandStyle.Textured then
+		return
+	end
+	local p = ctx.palette
+	local biome = ctx.spec.biome
+	local sandMat = if biome == "frozen" then Enum.Material.Snow elseif biome == "volcanic" then Enum.Material.Basalt else Enum.Material.Sand
+	local rockMat = if biome == "desert" or biome == "ruins" then Enum.Material.Sandstone
+		elseif biome == "volcanic" then Enum.Material.Basalt
+		elseif biome == "frozen" then Enum.Material.Slate
+		else Enum.Material.Rock
+	local pathMat = if biome == "fortress" or biome == "haven" or biome == "industrial" or biome == "ruins" then Enum.Material.Cobblestone
+		elseif biome == "desert" then Enum.Material.Sand
+		else Enum.Material.Ground
+	local roofMat = if ctx.biome.houseStyle == "gable" then material("ClayRoofTiles", Enum.Material.Slate) else material("Plaster", Enum.Material.Concrete)
+	local wallMat = if biome == "fortress" or biome == "ruins" or biome == "sunken" then Enum.Material.Brick else material("Plaster", Enum.Material.Concrete)
+
+	-- Palette entry -> material. Parts were coloured from the palette (darkened by at most
+	-- ColorJitter), so the nearest entry says what a part is.
+	local table_: { { color: Color3, mat: Enum.Material } } = {}
+	local function add(colors: { Color3 } | Color3, mat: Enum.Material)
+		if typeof(colors) == "Color3" then
+			table.insert(table_, { color = colors, mat = mat })
+		else
+			for _, c in colors do
+				table.insert(table_, { color = c, mat = mat })
+			end
+		end
+	end
+	add(p.beach, sandMat)
+	add(p.sand, sandMat)
+	add(p.path, pathMat)
+	add(p.grass, if biome == "frozen" then Enum.Material.Snow else Enum.Material.Grass)
+	add(p.rock, rockMat)
+	add(p.rockTop, rockMat)
+	add(p.trunk, Enum.Material.Wood)
+	add(p.plank, Enum.Material.WoodPlanks)
+	add(p.post, Enum.Material.Wood)
+	add(p.wall, wallMat)
+	add(p.roof, roofMat)
+
+	local limit = IslandStyle.ColorJitter * 3 + 0.04
+	for _, part in ctx.model:GetDescendants() do
+		if part:IsA("BasePart") and part.Material == IslandStyle.Material and part.Transparency == 0 and #CollectionService:GetTags(part) == 0 then
+			local best, bestDist = nil, limit
+			for _, entry in table_ do
+				local d = colorDist(part.Color, entry.color)
+				if d < bestDist then
+					best, bestDist = entry.mat, d
+				end
+			end
+			if best then
+				part.Material = best
+			end
+		end
+	end
+end
+
+----------------------------------------------------------------------------
 
 function IslandBuilder.build(spec: Spec): Model
 	local biome = IslandStyle.Biomes[spec.biome]
@@ -1262,6 +1883,10 @@ function IslandBuilder.build(spec: Spec): Model
 	buildProps(ctx)
 	buildFruitNodes(ctx, townCenter, if spec.landmark then landmarkPos else nil, ctx.dockEnd or dockStart)
 	buildGameplay(ctx, townCenter)
+	if spec.decor ~= false then
+		buildDecor(ctx, townCenter, dockStart)
+	end
+	applyMaterials(ctx)
 
 	-- Sky islands: a rising column of wind from the sea up to the dock.
 	if spec.altitude then

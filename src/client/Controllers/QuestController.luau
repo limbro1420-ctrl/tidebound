@@ -116,7 +116,7 @@ local function crossingCutscene(to: string)
 	cover.Parent = Ui.overlay() -- the cinematic layer, above the HUD
 	Ui.setHidden("crossing", true)
 	local label = Ui.label(cover, `The Fracture Crossing\n{to}`, UDim2.fromScale(0.6, 0.15), UDim2.fromScale(0.2, 0.42), GOLD)
-	label.ZIndex = 101
+	label.ZIndex = 41
 	TweenService:Create(cover, TweenInfo.new(1.5), { BackgroundTransparency = 0 }):Play()
 	WeatherController.localStorm(10)
 	task.delay(15, function()

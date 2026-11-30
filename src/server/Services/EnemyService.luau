@@ -6,9 +6,10 @@
 	EnemyId and Count. Each enemy is an R15 rig built from a HumanoidDescription, coloured and
 	scaled per type, with its level in its name and an always-on health bar.
 
-	AI (4 Hz): idle wander -> aggro on the nearest player in range -> chase and attack ->
-	leash back home (and heal) if pulled too far. Bosses also cast their abilities and enrage
-	at half health. Blinded enemies lose their target.
+	AI (4 Hz): idle wander -> aggro on the nearest player in range (and call nearby camp-mates
+	in) -> chase and attack, sidestepping between swings; ranged enemies keep their distance ->
+	leash back home (and heal) if pulled too far. Hits make them flinch. Bosses also cast their
+	abilities and enrage at half health with a roar. Blinded enemies lose their target.
 
 	Rewards: every player who did at least 5% of the damage gets the kill's XP (reduced for
 	big level gaps). Gold and drops are shared by contribution, like the doc's world bosses.
@@ -29,6 +30,7 @@ local DataService = require(script.Parent.DataService)
 local ProgressionService = require(script.Parent.ProgressionService)
 local CombatService = require(script.Parent.CombatService)
 local AnnounceService = require(script.Parent.AnnounceService)
+local FxService = require(script.Parent.FxService)
 local NpcStyle = require(script.Parent.Parent.World.NpcStyle)
 local Net = require(Shared.Net)
 
@@ -49,6 +51,9 @@ type Npc = {
 	enraged: boolean,
 	leash: number?,
 	swing: () -> (),
+	nextStep: number, -- next sidestep between attacks
+	stepSide: number,
+	lastFlinch: number,
 }
 
 local EnemyService = {}
@@ -62,6 +67,7 @@ local templates: Folder
 local rng = Random.new()
 
 local LEASH = 120
+local PACK_CALL = 30 -- camp-mates this close join a fight
 local CONTRIBUTION_SHARE = 0.05
 
 ----------------------------------------------------------------------------
@@ -135,9 +141,34 @@ local function spawnNpc(def: Enemies.Enemy, at: Vector3, spawn: BasePart?, optio
 		cooldowns = {},
 		nextWander = os.clock() + rng:NextNumber(2, 6),
 		enraged = false,
-		swing = NpcStyle.animate(humanoid),
+		swing = NpcStyle.animate(humanoid, def.boss),
+		nextStep = 0,
+		stepSide = if rng:NextNumber() < 0.5 then 1 else -1,
+		lastFlinch = 0,
 	}
 	npcs[model] = npc
+
+	-- Each spawn's clothes vary a little, so a camp isn't a row of clones.
+	local tint = Color3.fromHSV(rng:NextNumber(), 0.3, 1)
+	for _, piece in model:GetChildren() do
+		if piece:IsA("BasePart") and piece.Name == "Cloth" then
+			piece.Color = piece.Color:Lerp(tint, 0.18)
+		end
+	end
+
+	-- Flinch: a small knock back when hurt (bosses don't budge).
+	local lastHealth = humanoid.Health
+	humanoid.HealthChanged:Connect(function(health)
+		local dropped = health < lastHealth - 0.5
+		lastHealth = health
+		local now = os.clock()
+		if dropped and health > 0 and not def.boss and now - npc.lastFlinch > 0.6 then
+			npc.lastFlinch = now
+			local away = -root.CFrame.LookVector * Vector3.new(1, 0, 1)
+			root:ApplyImpulse((away * 14 + Vector3.new(0, 6, 0)) * root.AssemblyMass)
+			npc.nextBasic = math.max(npc.nextBasic, now + 0.25) -- staggered for a beat
+		end
+	end)
 
 	if options then
 		npc.leash = options.leash
@@ -279,6 +310,14 @@ local function think(npc: Npc, now: number)
 			target = nearestPlayer(npc, def.aggro * 2.5)
 		end
 	end
+	-- A fresh fight calls in camp-mates that are standing around.
+	if target and not npc.target then
+		for _, other in npcs do
+			if other ~= npc and not other.target and other.humanoid.Health > 0 and (other.root.Position - npc.root.Position).Magnitude < PACK_CALL then
+				other.target = target
+			end
+		end
+	end
 	npc.target = target
 
 	-- Boss intro cutscene the first time a boss turns on someone (once per 5 minutes each).
@@ -304,6 +343,11 @@ local function think(npc: Npc, now: number)
 	if def.boss and not npc.enraged and npc.humanoid.Health < npc.humanoid.MaxHealth * 0.5 then
 		npc.enraged = true
 		npc.humanoid:SetAttribute("BaseWalkSpeed", def.speed * 1.25)
+		NpcStyle.emote(npc.humanoid, "cheer")
+		local element = def.basic.element or "physical"
+		FxService.play(`{element}_Explosion`, { from = npc.root.Position, radius = 14 })
+		FxService.play(`{element}_Reveal`, { from = npc.root.Position, radius = 60 })
+		npc.nextBasic = os.clock() + 1.2 -- the roar takes a moment
 		AnnounceService.toPlayers(Players:GetPlayers(), { text = `{def.name} is enraged!`, color = Color3.fromRGB(255, 90, 70), seconds = 3 })
 	end
 
@@ -323,8 +367,26 @@ local function think(npc: Npc, now: number)
 	end
 
 	local reach = (def.basic.range or 8) * math.max(1, def.scale * 0.6)
+	local ranged = reach > 14
 	if dist > reach then
 		npc.humanoid:MoveTo(targetPos)
+	elseif ranged and dist < reach * 0.4 and now < npc.nextBasic then
+		-- Archers and casters back off to keep their range.
+		local away = (npc.root.Position - targetPos) * Vector3.new(1, 0, 1)
+		if away.Magnitude > 0.1 then
+			npc.humanoid:MoveTo(npc.root.Position + away.Unit * 8)
+		end
+	elseif now < npc.nextBasic and not def.boss and now >= npc.nextStep then
+		-- Between swings, circle the target instead of standing still.
+		npc.nextStep = now + rng:NextNumber(1.2, 2.2)
+		if rng:NextNumber() < 0.35 then
+			npc.stepSide = -npc.stepSide
+		end
+		local toTarget = (targetPos - npc.root.Position) * Vector3.new(1, 0, 1)
+		if toTarget.Magnitude > 0.1 then
+			local side = toTarget.Unit:Cross(Vector3.yAxis) * npc.stepSide
+			npc.humanoid:MoveTo(npc.root.Position + side * (if ranged then 7 else 4) + toTarget.Unit * (if ranged then 0 else 1))
+		end
 	elseif now >= npc.nextBasic then
 		npc.nextBasic = now + def.basic.cooldown
 		npc.root.CFrame = CFrame.lookAt(npc.root.Position, Vector3.new(targetPos.X, npc.root.Position.Y, targetPos.Z))
@@ -362,7 +424,7 @@ function EnemyService.refreshIsland(island: Instance, visible: boolean)
 		end
 	else
 		for model, npc in npcs do
-			if npc.spawn:IsDescendantOf(island) then
+			if npc.spawn and npc.spawn:IsDescendantOf(island) then
 				npcs[model] = nil
 				model:Destroy()
 			end

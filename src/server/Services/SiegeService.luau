@@ -183,6 +183,7 @@ function SiegeService.start()
 		landmark = "keep",
 		npcs = 0,
 		noSpawn = true,
+		decor = false, -- keep the siege field clear
 	} :: any)
 	arena.Parent = workspace
 	towerCenter = Vector3.new(0, 5, 0)

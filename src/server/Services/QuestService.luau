@@ -30,6 +30,7 @@ local ProgressionService = require(script.Parent.ProgressionService)
 local EnemyService = require(script.Parent.EnemyService)
 local AnnounceService = require(script.Parent.AnnounceService)
 local NpcStyle = require(script.Parent.Parent.World.NpcStyle)
+local VillagerLife = require(script.Parent.Parent.World.VillagerLife)
 
 export type Quest = {
 	id: string,
@@ -56,7 +57,7 @@ local allow = Net.rateLimiter(4, 8)
 
 local quests: { [string]: Quest } = {}
 local byGiver: { [string]: { Quest } } = {}
-local npcInfo: { [string]: { name: string, island: string, faction: string, key: boolean, model: Model } } = {}
+local npcInfo: { [string]: { name: string, island: string, faction: string, key: boolean, model: Model, job: string } } = {}
 
 local questDoneEvent = Instance.new("BindableEvent")
 QuestService.QuestDone = questDoneEvent.Event -- (player, quest)
@@ -71,7 +72,23 @@ local REP_TIERS = {
 }
 
 local FIRST_NAMES = { "Bren", "Ossa", "Tamsin", "Kell", "Marlo", "Yara", "Dov", "Quill", "Seren", "Hask", "Lio", "Pell", "Wren", "Corin", "Nadi", "Fenn" }
-local JOBS = { "Dockhand", "Net-mender", "Lookout", "Cook", "Trader", "Cartwright", "Herbalist", "Smith", "Scout", "Ferrier", "Chandler", "Ropemaker" }
+local JOBS = NpcStyle.Jobs -- each job has its own outfit and tools (NpcStyle)
+
+-- How each trade says hello, so villagers don't all sound alike.
+local GREETINGS: { [string]: { string } } = {
+	Dockhand = { "Mind the ropes, sailor. Need a hand?", "Cargo doesn't haul itself. What's yours?" },
+	["Net-mender"] = { "Every hole I fix, the sea makes two. Got a moment?", "Careful where you step, that net's half done." },
+	Lookout = { "I saw your sails an hour ago. Been waiting.", "Keep your voice down, I'm counting gulls." },
+	Cook = { "Hungry? No? Then you're here for work.", "Smell that? Fish stew. Earn a bowl." },
+	Trader = { "Everything has a price, friend. Even favours.", "Ah, a customer! Or a hero. Same thing, really." },
+	Cartwright = { "Wheels, axles, wagons. And odd jobs.", "Hand me that peg? Thanks. What do you need?" },
+	Herbalist = { "These leaves cure fever. Those ones cause it. Don't mix them up.", "You look pale. Sea air, or something worse?" },
+	Smith = { "Speak up, the forge is loud.", "Steel or trouble? I deal in both." },
+	Scout = { "I've walked every path on this island. Some twice.", "Tracks by the rocks. Not ours. Interested?" },
+	Ferrier = { "Rowed this crossing a thousand times. Never bored.", "Need a ride? No? A job, then." },
+	Chandler = { "Candles, wax and lamp oil. Light's precious out here.", "Mind the flame. What brings you in?" },
+	Ropemaker = { "A good knot's worth more than a good sword.", "Hold this end. Tight. Good. Now, what do you want?" },
+}
 
 ----------------------------------------------------------------------------
 -- quest generation
@@ -233,25 +250,31 @@ local function spawnNpc(spot: Instance)
 	local id = `{info.name}#{index}`
 	local isKey = index == 1
 	local rng = Random.new(info.seed * 100 + index)
-	local name = if isKey then info.keyNpc else `{FIRST_NAMES[rng:NextInteger(1, #FIRST_NAMES)]} the {JOBS[rng:NextInteger(1, #JOBS)]}`
+	local job = "Captain" -- key NPCs lead their island
+	local name = info.keyNpc
+	if not isKey then
+		local first = FIRST_NAMES[rng:NextInteger(1, #FIRST_NAMES)]
+		job = JOBS[rng:NextInteger(1, #JOBS)]
+		name = `{first} the {job}`
+	end
 
-	local desc = Instance.new("HumanoidDescription")
-	local skin = Color3.fromHSV(0.07, rng:NextNumber(0.25, 0.6), rng:NextNumber(0.45, 0.95))
-	desc.HeadColor, desc.LeftArmColor, desc.RightArmColor = skin, skin, skin
-	desc.TorsoColor = Color3.fromHSV(rng:NextNumber(), 0.5, 0.7)
-	desc.LeftLegColor = Color3.fromRGB(70, 60, 55)
-	desc.RightLegColor = desc.LeftLegColor
-	local model = Players:CreateHumanoidModelFromDescription(desc, Enum.HumanoidRigType.R15)
+	local seed = info.seed * 100 + index
+	local model = Players:CreateHumanoidModelFromDescription(NpcStyle.villagerDescription(seed), Enum.HumanoidRigType.R15)
 	model.Name = name
-	NpcStyle.dress(model, "villager", nil, info.seed * 100 + index)
+	NpcStyle.dress(model, "villager", nil, seed, job)
 	local humanoid = model:FindFirstChildOfClass("Humanoid") :: Humanoid
 	humanoid.DisplayName = if isKey then `{name}  ★` else name
 	humanoid.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOff
 	local root = model:FindFirstChild("HumanoidRootPart") :: BasePart
 	root.Anchored = true
-	model:PivotTo(CFrame.new(spot.Position + Vector3.new(0, 3, 0)) * CFrame.Angles(0, rng:NextNumber(0, math.pi * 2), 0))
+	-- Stand exactly on the ground whatever the villager's height.
+	local groundY = spot.Position.Y - spot.Size.Y / 2
+	local hip = if humanoid.HipHeight > 0.5 then humanoid.HipHeight else 2
+	local standY = groundY + hip + root.Size.Y / 2
+	model:PivotTo(CFrame.new(spot.Position.X, standY, spot.Position.Z) * CFrame.Angles(0, rng:NextNumber(0, math.pi * 2), 0))
 	model.Parent = spot.Parent
-	NpcStyle.animate(humanoid)
+	NpcStyle.animate(humanoid, true)
+	VillagerLife.add(model, seed, { key = isKey, groundY = groundY })
 
 	-- A bobbing golden "!" over the island's key NPC.
 	if isKey then
@@ -283,9 +306,10 @@ local function spawnNpc(spot: Instance)
 	prompt.RequiresLineOfSight = false
 	prompt.Parent = root
 	prompt.Triggered:Connect(function(player)
+		VillagerLife.talk(model, player)
 		QuestService.talk(player, id)
 	end)
-	npcInfo[id] = { name = name, island = info.name, faction = info.faction, key = isKey, model = model }
+	npcInfo[id] = { name = name, island = info.name, faction = info.faction, key = isKey, model = model, job = job }
 end
 
 -- What an NPC offers this player right now.
@@ -310,6 +334,11 @@ local function offersFor(data: DataService.PlayerData, giver: string): ({ Quest 
 	return available, ready
 end
 
+local function greeting(job: string): string
+	local lines = GREETINGS[job]
+	return if lines then lines[math.random(1, #lines)] else "Got a moment, sailor?"
+end
+
 function QuestService.talk(player: Player, giver: string)
 	local data = DataService.get(player)
 	local npc = npcInfo[giver]
@@ -321,7 +350,7 @@ function QuestService.talk(player: Player, giver: string)
 	local tier = repTier(rep)
 	local line = if npc.key
 		then `Welcome to {npc.island}. The {npc.faction} remember those who help us.`
-		else "Got a moment, sailor?"
+		else greeting(npc.job)
 	if #available == 0 and #ready == 0 then
 		line = if npc.key then "You've done all I could ask. The sea is wider than this island." else "Nothing today. Come back later."
 	end

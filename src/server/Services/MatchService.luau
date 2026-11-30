@@ -114,6 +114,7 @@ local function arena(config: MatchConfig, biome: string, radius: number): Model
 		mesa = false,
 		npcs = 0,
 		noSpawn = true,
+		decor = false, -- keep the arena clear for fights
 		props = 6,
 	} :: any)
 	model.Parent = workspace

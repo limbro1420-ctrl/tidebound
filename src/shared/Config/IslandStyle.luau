@@ -3,8 +3,10 @@
 	Tidebound island art style: THE reference for every island, current and future.
 
 	Look: bright, low-poly, flat-shaded "toy diorama" islands.
-	  * SmoothPlastic only, no textures. Faceting comes from overlapping blocks
-	    with random yaw, never from smooth meshes or terrain.
+	  * Faceting comes from overlapping blocks with random yaw, never from smooth
+	    meshes or terrain. Parts are built in SmoothPlastic; with Textured on, a last
+	    pass gives sand, grass, rock, wood, plaster and roof tiles their real Roblox
+	    material (same shapes, same palette), for detail up close.
 	  * Layers, bottom to top: turquoise shallows ring -> pale wet-sand beach step
 	    -> main sand plateau -> raised rock terraces and mesas at the rim.
 	  * Rocks: chunky clusters of 3-6 tilted blocks in 2-3 close tones of one hue.
@@ -51,6 +53,7 @@ local rgb = Color3.fromRGB
 local IslandStyle = {}
 
 IslandStyle.Material = Enum.Material.SmoothPlastic
+IslandStyle.Textured = true -- false: the original all-SmoothPlastic look
 IslandStyle.GroundHeight = 5 -- sand plateau top, above water level
 IslandStyle.BeachHeight = 1.2 -- wet-sand step top, above water level
 IslandStyle.ColorJitter = 0.06 -- max darkening per part (0-1)
