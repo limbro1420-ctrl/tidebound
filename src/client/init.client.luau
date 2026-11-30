@@ -17,6 +17,7 @@ for _, name in {
 	"ShipwrightController",
 	"CombatController",
 	"QuestController",
+	"CrewController",
 } do
 	local controller = require(Controllers:WaitForChild(name) :: ModuleScript) :: any
 	controller.start()

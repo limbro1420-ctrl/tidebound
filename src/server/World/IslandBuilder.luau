@@ -1033,6 +1033,49 @@ local function buildGameplay(ctx: Ctx, townCenter: Vector3)
 		end
 	end
 
+	-- Crew Board in town: contracts, deliveries and war declarations.
+	local boardPos = findSpot(ctx, townCenter, 4, ctx.radius * 0.25)
+	if boardPos and not spec.noSpawn then
+		local board = block(f, Vector3.new(6, 5, 0.6), CFrame.new(boardPos + Vector3.new(0, 3.5, 0)), pick(ctx, ctx.palette.plank))
+		block(f, Vector3.new(0.6, 6, 0.6), CFrame.new(boardPos + Vector3.new(-2.6, 3, 0)), ctx.palette.post)
+		block(f, Vector3.new(0.6, 6, 0.6), CFrame.new(boardPos + Vector3.new(2.6, 3, 0)), ctx.palette.post)
+		board.Name = "CrewBoard"
+		CollectionService:AddTag(board, "CrewBoard")
+		occupy(ctx, boardPos, 4)
+	end
+
+	-- Beacon Towers (section 6): crews claim them by holding the zone around them.
+	for n = 1, info.towers or 0 do
+		local pos = findSpot(ctx, ctx.center, ctx.radius * 0.5, ctx.radius * 0.75)
+		if pos then
+			local tower = Instance.new("Model")
+			tower.Name = "BeaconTower"
+			local stone = pick(ctx, ctx.palette.rock)
+			block(tower, Vector3.new(10, 2, 10), CFrame.new(pos + Vector3.new(0, 1, 0)), stone)
+			block(tower, Vector3.new(5, 22, 5), CFrame.new(pos + Vector3.new(0, 13, 0)), stone)
+			block(tower, Vector3.new(8, 1.5, 8), CFrame.new(pos + Vector3.new(0, 24.5, 0)), pick(ctx, ctx.palette.roof))
+			local beacon = block(tower, Vector3.new(2.5, 2.5, 2.5), CFrame.new(pos + Vector3.new(0, 27, 0)), Color3.fromRGB(240, 240, 240))
+			beacon.Material = Enum.Material.Neon
+			beacon.Name = "Beacon"
+			local flag = block(tower, Vector3.new(0.2, 3, 5), CFrame.new(pos + Vector3.new(0, 31, 2.5)), Color3.fromRGB(200, 200, 200), { decor = true })
+			flag.Name = "Flag"
+			block(tower, Vector3.new(0.4, 8, 0.4), CFrame.new(pos + Vector3.new(0, 29, 0)), ctx.palette.post)
+			local zone = block(tower, Vector3.new(0.4, 50, 50), CFrame.new(pos + Vector3.new(0, 0.3, 0)) * CFrame.Angles(0, 0, math.pi / 2), Color3.fromRGB(240, 240, 240), {
+				shape = Enum.PartType.Cylinder,
+				decor = true,
+				transparency = 0.85,
+				shadow = false,
+			})
+			zone.Name = "Zone"
+			tower:SetAttribute("TowerId", `{spec.name}:{n}`)
+			tower:SetAttribute("Island", spec.name)
+			tower.PrimaryPart = beacon
+			tower.Parent = f
+			CollectionService:AddTag(tower, "BeaconTower")
+			occupy(ctx, pos, 12)
+		end
+	end
+
 	-- The boss waits at the foot of the mesa, or on the far side from the dock.
 	if spec.boss then
 		local arena = if ctx.mesaTop

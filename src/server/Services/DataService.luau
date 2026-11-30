@@ -48,6 +48,10 @@ export type PlayerData = {
 		sunkUntil: number,
 		builtFirstPart: boolean,
 	},
+	crewId: string?,
+	tithe: number, -- percent of gold earned that goes to the crew treasury
+	roles: { [string]: number }, -- Battle Stations actions
+	cosmetics: { [string]: boolean },
 }
 
 local SCHEMA = 2
@@ -89,6 +93,10 @@ local TEMPLATE: PlayerData = {
 		sunkUntil = 0,
 		builtFirstPart = false,
 	},
+	crewId = nil,
+	tithe = 0,
+	roles = {},
+	cosmetics = {},
 }
 
 local DataService = {}

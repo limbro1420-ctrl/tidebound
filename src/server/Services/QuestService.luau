@@ -381,6 +381,11 @@ end
 
 local VENDOR_PRICE = 40 -- gold per unit, times the island's level band
 
+-- Set by TerritoryService: crews holding a tower on the island get a discount.
+QuestService.priceModifier = function(_player: Player, _island: string): number
+	return 1
+end
+
 local handlers: { [string]: (Player, DataService.PlayerData, any) -> () } = {
 	Talk = function(player, _data, payload)
 		if type(payload) == "table" and type(payload.npc) == "string" then
@@ -422,7 +427,7 @@ local handlers: { [string]: (Player, DataService.PlayerData, any) -> () } = {
 		if not npc or not info or not npc.key or (data.reputation[npc.faction] or 0) < 300 then
 			return
 		end
-		local price = VENDOR_PRICE * math.max(1, math.floor(islandLevel(info) / 10))
+		local price = math.floor(VENDOR_PRICE * math.max(1, math.floor(islandLevel(info) / 10)) * QuestService.priceModifier(player, info.name))
 		if ProgressionService.addGold(player, -price) then
 			data.items[info.resource.id] = (data.items[info.resource.id] or 0) + 1
 			AnnounceService.toPlayer(player, { text = `Bought 1 {info.resource.name} for {price} gold.`, seconds = 2 })

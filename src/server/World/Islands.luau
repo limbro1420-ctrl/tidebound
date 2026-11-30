@@ -211,8 +211,9 @@ local Module = {
 }
 
 function Module.currentSea(): string
-	local sea = workspace:GetAttribute("Sea")
-	return if type(sea) == "string" and Seas[sea] then sea else "VerdantReach"
+	local Places = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared").Config.Places)
+	local role = Places.role()
+	return if Seas[role] then role else "VerdantReach"
 end
 
 -- The islands this place builds.

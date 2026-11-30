@@ -84,7 +84,7 @@ function ShipPhysics.step(ship: Model, dt: number, input: Input, state: State)
 		throttle = 0
 	end
 	local slow = if num(ship, "SlowUntil", 0) > now then num(ship, "SlowAmount", 0) else 0
-	local target = throttle * cfg.speed * mult * (1 + (input.bonus or 0)) * num(ship, "SpeedMult", 1) * (1 - slow)
+	local target = throttle * cfg.speed * mult * (1 + (input.bonus or 0) + num(ship, "WakeBonus", 0)) * num(ship, "SpeedMult", 1) * (1 - slow)
 	local maxDelta = cfg.accel * dt
 	state.speed += math.clamp(target - state.speed, -maxDelta, maxDelta)
 

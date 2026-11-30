@@ -392,7 +392,9 @@ local function repair(player: Player)
 		return
 	end
 	data.items[PLANK_ITEM] -= 1
-	ship.sections[worst] = math.min(ship.sectionMax, worstHp + ship.sectionMax * REPAIR_SHARE)
+	local perks = player:GetAttribute("CrewPerks")
+	local share = REPAIR_SHARE * (if type(perks) == "string" and string.find(perks, "repair_speed") then 1.5 else 1)
+	ship.sections[worst] = math.min(ship.sectionMax, worstHp + ship.sectionMax * share)
 	refresh(ship)
 	roleEvent:Fire(player, "Carpenter")
 	AnnounceService.toPlayer(player, { text = `Patched the {worst:lower()}.`, seconds = 1.5 })

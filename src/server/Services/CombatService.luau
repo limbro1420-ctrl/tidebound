@@ -149,6 +149,12 @@ function CombatService.hostile(a: Humanoid, b: Humanoid): boolean
 		return false
 	end
 	local pa, pb = infoOf(a).player, infoOf(b).player
+	-- Siege objectives belong to a side: only the other side can damage them.
+	local sideA = if pa then pa:GetAttribute("SiegeSide") else (a.Parent and a.Parent:GetAttribute("SiegeSide"))
+	local sideB = if pb then pb:GetAttribute("SiegeSide") else (b.Parent and b.Parent:GetAttribute("SiegeSide"))
+	if sideA ~= nil and sideB ~= nil then
+		return sideA ~= sideB
+	end
 	if pa and pb then
 		return CombatService.pvpRule(pa, pb)
 	end
@@ -435,6 +441,10 @@ local function addMasteryXp(player: Player, amount: number)
 	if m.level >= cap then
 		return
 	end
+	local perks = player:GetAttribute("CrewPerks")
+	if type(perks) == "string" and string.find(perks, "mastery_boost") then
+		amount *= 1.05
+	end
 	m.xp += amount
 	local before = m.level
 	while m.level < cap and m.xp >= Progression.masteryXpToNext(m.level) do
@@ -545,6 +555,14 @@ function CombatService.dealDamage(attacker: Humanoid?, target: Humanoid, base: n
 	end
 	damagedEvent:Fire(target, attacker, amount, source)
 	return amount
+end
+
+CombatService.applyEffects = applyEffects
+
+function CombatService.elementOf(player: Player): string
+	local fruit = fruitOf(player)
+	local resonance = fruit and Abilities.Fruits[fruit]
+	return if resonance then resonance.element else "physical"
 end
 
 function CombatService.contributions(target: Humanoid): { [any]: number }

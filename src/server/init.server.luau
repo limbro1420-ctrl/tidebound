@@ -5,7 +5,9 @@
 local Services = script.Services
 
 -- Islands are normally saved in the place. Build them if this place has none (fresh test place).
-if not workspace:FindFirstChild("Islands") then
+local Places = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared").Config.Places)
+local role = Places.role()
+if not workspace:FindFirstChild("Islands") and Places.SeaLevels[role] ~= nil then
 	require(script.Dev.BuildIslands)()
 end
 
@@ -29,6 +31,10 @@ local order = {
 	"VagrantService",
 	"TutorialService",
 	"TravelService",
+	"CrewService",
+	"TerritoryService",
+	"WarService",
+	"SiegeService",
 }
 
 local loaded = {}

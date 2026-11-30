@@ -29,12 +29,31 @@ local function publish(player: Player, data: DataService.PlayerData)
 	end
 end
 
+-- Other systems add XP bonuses (crew perks, Shared Wake, Comeback Tide...).
+local xpProviders: { (Player) -> number } = {}
+function ProgressionService.addXpProvider(provider: (Player) -> number)
+	table.insert(xpProviders, provider)
+end
+
+-- Gold hooks see every gold gain and return how much the player keeps (crew tithe).
+local goldHooks: { (Player, number) -> number } = {}
+function ProgressionService.addGoldHook(hook: (Player, number) -> number)
+	table.insert(goldHooks, hook)
+end
+
 function ProgressionService.addXp(player: Player, amount: number)
 	local data = DataService.get(player)
 	if not data or amount <= 0 or data.level >= Progression.MaxLevel then
 		return
 	end
-	data.xp += math.floor(amount)
+	local bonus = 0
+	for _, provider in xpProviders do
+		local ok, value = pcall(provider, player)
+		if ok and type(value) == "number" then
+			bonus += value
+		end
+	end
+	data.xp += math.floor(amount * (1 + bonus))
 	local gained = 0
 	while data.level < Progression.MaxLevel and data.xp >= Progression.xpToNext(data.level) do
 		data.xp -= Progression.xpToNext(data.level)
@@ -65,6 +84,14 @@ function ProgressionService.addGold(player: Player, amount: number): boolean
 	end
 	if amount < 0 and data.gold < -amount then
 		return false
+	end
+	if amount > 0 then
+		for _, hook in goldHooks do
+			local ok, kept = pcall(hook, player, amount)
+			if ok and type(kept) == "number" then
+				amount = kept
+			end
+		end
 	end
 	data.gold += math.floor(amount)
 	publish(player, data)

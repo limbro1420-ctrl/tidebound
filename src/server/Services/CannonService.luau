@@ -168,7 +168,9 @@ local function fire(player: Player, aim: Vector3)
 	if (mine[slot] or 0) > now then
 		return
 	end
+	local perks = player:GetAttribute("CrewPerks")
 	local reload = def.reload * (if ShipService.hasCabin(ship, "armoury") then 0.85 else 1)
+		* (if type(perks) == "string" and string.find(perks, "cannon_drill") then 0.95 else 1)
 	mine[slot] = now + reload
 
 	-- Firing arc: the shot must leave over the cannon's own side.
