@@ -26,6 +26,7 @@ local order = {
 	"GatherService",
 	"VagrantService",
 	"TutorialService",
+	"TravelService",
 }
 
 local loaded = {}
