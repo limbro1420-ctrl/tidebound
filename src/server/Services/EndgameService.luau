@@ -190,6 +190,7 @@ local function awaken(player: Player)
 	trials[player] = true
 	local home = root.CFrame
 	local arena = Arena.build(`Awakening {player.Name}`, Arena.nextCenter(1200), 60, Abilities.ElementColors[Abilities.Fruits[fruit].element])
+	player:SetAttribute("ServerMovedAt", os.clock()) -- not a cheat (SecurityService)
 	character:PivotTo(CFrame.new(Arena.spawnPoint(arena, 0, 2)))
 
 	-- The echo fights with your own fruit's powers.
@@ -229,6 +230,7 @@ local function awaken(player: Player)
 			AnnounceService.toPlayer(player, { text = "The echo endures. Train and try again.", seconds = 4 })
 		end
 		if player.Character and player.Character.Parent then
+			player:SetAttribute("ServerMovedAt", os.clock()) -- not a cheat (SecurityService)
 			player.Character:PivotTo(home)
 		end
 	end

@@ -580,6 +580,7 @@ function ShipService.start()
 			if ship and not ship.sinking and hasCabin(ship.build, "infirmary") then
 				task.wait(0.5)
 				if character.Parent and ship.model.Parent then
+					player:SetAttribute("ServerMovedAt", os.clock()) -- not a cheat (SecurityService)
 					character:PivotTo(ship.hull.CFrame * CFrame.new(0, 4, 0))
 				end
 			end

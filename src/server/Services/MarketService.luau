@@ -554,6 +554,10 @@ function MarketService.start()
 		if not data or not handler then
 			return
 		end
+		if require(script.Parent.Parent.Util.FeatureFlags).get("market") == false then
+			AnnounceService.toPlayer(player, { text = "The Grand Bazaar is closed for maintenance.", seconds = 3 })
+			return
+		end
 		local island = boardIsland(player)
 		if not island and action ~= "Claim" and action ~= "Mine" then
 			AnnounceService.toPlayer(player, { text = "Trade at the Grand Bazaar (Port Saltmere) or a Crew Board on a claimed island.", seconds = 4 })

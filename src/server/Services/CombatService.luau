@@ -787,6 +787,10 @@ Executors.Dash = function(cast)
 	local targets = targetsWhere(cast.caster, function(pos)
 		return distanceToSegment(pos, from, to) <= half
 	end)
+	local mover = infoOf(cast.caster).player
+	if mover then
+		mover:SetAttribute("ServerMovedAt", os.clock()) -- not a cheat (SecurityService)
+	end
 	cast.root.CFrame = CFrame.lookAt(to, to + cast.dir)
 	hitAll(cast, targets, to)
 end
@@ -870,6 +874,7 @@ Executors.Rewind = function(cast)
 			local character = best.Character
 			local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 			if humanoid and alive(humanoid) then
+				best:SetAttribute("ServerMovedAt", os.clock()) -- not a cheat (SecurityService)
 				(humanoid.RootPart :: BasePart).CFrame = snap.cf
 				humanoid.Health = math.max(humanoid.Health, math.min(humanoid.MaxHealth, snap.hp))
 				FxService.play("arcane_Buff", { from = snap.cf.Position, radius = 6 })

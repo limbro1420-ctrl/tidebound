@@ -47,7 +47,14 @@ local order = {
 	"WorldEventsService",
 	"InstanceService",
 	"RetentionService",
+	"SecurityService",
+	"TelemetryService",
+	"AdminService",
+	"TideGateService",
 }
+
+-- Feature flags load first: services read them.
+require(script.Util.FeatureFlags).start()
 
 local loaded = {}
 for _, name in order do

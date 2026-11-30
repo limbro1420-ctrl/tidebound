@@ -38,6 +38,9 @@ local STEPS: { Step } = {
 
 local TutorialService = {}
 
+local stepEvent = Instance.new("BindableEvent")
+TutorialService.Step = stepEvent.Event -- (player, stepCompleted): the onboarding funnel
+
 local remote: RemoteEvent
 local progress: { [Player]: number } = {}
 
@@ -66,6 +69,7 @@ local function advance(player: Player, step: number)
 	end
 	local done = STEPS[step]
 	progress[player] = 0
+	stepEvent:Fire(player, step)
 	ProgressionService.addGold(player, done.gold)
 	ProgressionService.addXp(player, done.xp)
 	data.tutorial = if step >= #STEPS then 0 else step + 1

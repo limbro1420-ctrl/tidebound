@@ -14,11 +14,12 @@ local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Waves = require(ReplicatedStorage:WaitForChild("Shared").Ocean.Waves)
+local Fx = require(script.Parent.Parent.Fx)
 
 local OceanController = {}
 
--- Medium quality. Drop GRID to 14 for the Low tier (design doc, section 12).
-local GRID = 22 -- tiles per side
+-- Fewer wave tiles on low-end devices (design doc, section 12).
+local GRID = if Fx.tier() == "Low" then 14 else 22 -- tiles per side
 local TILE = 22 -- studs per tile
 local FAR_PLANE = 2048 -- the largest size a Part can have
 local FAR_RINGS = 2 -- 5x5 planes: about 5,000 studs of sea in every direction

@@ -512,6 +512,8 @@ function CrucibleService.start()
 			sendState(player)
 		elseif not active then
 			AnnounceService.toPlayer(player, { text = "Queue at the Crucible (gate in Port Saltmere).", seconds = 3 })
+		elseif action == "Queue" and require(script.Parent.Parent.Util.FeatureFlags).get("crucible") == false then
+			AnnounceService.toPlayer(player, { text = "The Crucible is closed for maintenance.", seconds = 3 })
 		elseif action == "Queue" and type(p.mode) == "string" then
 			join(player, p.mode)
 		elseif action == "Leave" then

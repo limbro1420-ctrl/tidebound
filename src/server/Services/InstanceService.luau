@@ -110,6 +110,7 @@ local function sendHome(players: { Player }, homes: { [Player]: CFrame })
 			if not alive(p) then
 				p:LoadCharacter()
 			elseif homes[p] and p.Character then
+				p:SetAttribute("ServerMovedAt", os.clock()) -- not a cheat (SecurityService)
 				p.Character:PivotTo(homes[p])
 			end
 			remote:FireClient(p, "Hud", { text = "" })
@@ -135,6 +136,7 @@ local function runPhase(phase: EndgameConfig.Phase, arena: Arena.Built, party: {
 		bossAt = to + Vector3.new(0, 6, 0)
 		for i, p in party do
 			if p.Character then
+				p:SetAttribute("ServerMovedAt", os.clock()) -- not a cheat (SecurityService)
 				p.Character:PivotTo(CFrame.new(from + Vector3.new(0, 6, (i - #party / 2) * 3)))
 			end
 		end
@@ -265,6 +267,7 @@ function InstanceService.runRaid(raidId: string, party: { Player })
 					task.wait(0.5)
 				end
 				if p.Character then
+					p:SetAttribute("ServerMovedAt", os.clock()) -- not a cheat (SecurityService)
 					p.Character:PivotTo(CFrame.new(Arena.spawnPoint(arena, k, #party)))
 				end
 			end
@@ -332,6 +335,7 @@ function InstanceService.runDepths(party: { Player })
 					break
 				end
 				if p.Character then
+					p:SetAttribute("ServerMovedAt", os.clock()) -- not a cheat (SecurityService)
 					p.Character:PivotTo(CFrame.new(Arena.spawnPoint(arena, k, #party)))
 				end
 			end
@@ -537,6 +541,7 @@ function InstanceService.runLabyrinth(party: { Player })
 	end
 	for k, p in party do
 		if p.Character then
+			p:SetAttribute("ServerMovedAt", os.clock()) -- not a cheat (SecurityService)
 			p.Character:PivotTo(CFrame.new(roomPos(0, 0) + Vector3.new(k * 3, 5, 0)))
 		end
 	end

@@ -27,6 +27,7 @@ local Abilities = require(Shared.Config.Abilities)
 local FruitConfig = require(Shared.Config.FruitConfig)
 
 local Store = require(script.Parent.Parent.Util.Store)
+local FeatureFlags = require(script.Parent.Parent.Util.FeatureFlags)
 local Islands = require(script.Parent.Parent.World.Islands)
 local DataService = require(script.Parent.DataService)
 local ProgressionService = require(script.Parent.ProgressionService)
@@ -556,14 +557,18 @@ function WorldEventsService.start()
 	task.spawn(function()
 		while true do
 			task.wait(if studio then rng:NextNumber(360, 480) else rng:NextNumber(EndgameConfig.WorldBossInterval.min, EndgameConfig.WorldBossInterval.max))
-			pcall(WorldEventsService.spawnWorldBoss)
+			if FeatureFlags.get("worldBosses") then
+				pcall(WorldEventsService.spawnWorldBoss)
+			end
 		end
 	end)
 	-- Ocean events.
 	task.spawn(function()
 		while true do
 			task.wait(if studio then rng:NextNumber(150, 240) else rng:NextNumber(EndgameConfig.OceanEventInterval.min, EndgameConfig.OceanEventInterval.max))
-			pcall(WorldEventsService.oceanEvent, nil)
+			if FeatureFlags.get("oceanEvents") then
+				pcall(WorldEventsService.oceanEvent, nil)
+			end
 		end
 	end)
 	-- The season's themed boss shows up as a world boss each day at 20:00 UTC.

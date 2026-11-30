@@ -952,6 +952,7 @@ function CrewService.start()
 				local captain = Players:GetPlayerByUserId(crew.captain)
 				local ship = captain and ShipService.shipOf(captain)
 				if ship and ship.PrimaryPart and ship:GetAttribute("Sinking") ~= true then
+					player:SetAttribute("ServerMovedAt", os.clock()) -- not a cheat (SecurityService)
 					character:PivotTo(ship.PrimaryPart.CFrame * CFrame.new(0, 4, 0))
 				end
 			end

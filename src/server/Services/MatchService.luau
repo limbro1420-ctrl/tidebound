@@ -83,6 +83,7 @@ local function place(p: Player, at: Vector3)
 	if humanoid then
 		humanoid.Health = humanoid.MaxHealth
 	end
+	p:SetAttribute("ServerMovedAt", os.clock()) -- not a cheat (SecurityService)
 	character:PivotTo(CFrame.new(at + Vector3.new(0, 6, 0)))
 end
 

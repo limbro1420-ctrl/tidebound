@@ -560,7 +560,8 @@ function FruitSpawnService.start()
 	task.spawn(function()
 		local range = if RunService:IsStudio() then FruitConfig.StudioCycleSeconds else FruitConfig.CycleSeconds
 		while true do
-			task.wait(rng:NextInteger(range.min, range.max))
+			local scale = require(script.Parent.Parent.Util.FeatureFlags).get("fruitCycleScale")
+			task.wait(rng:NextInteger(range.min, range.max) * (if type(scale) == "number" and scale > 0 then scale else 1))
 			FruitSpawnService.runCycle()
 		end
 	end)

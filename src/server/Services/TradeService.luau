@@ -199,6 +199,10 @@ end
 local handlers: { [string]: (Player, any) -> () } = {}
 
 handlers.Request = function(player, p)
+	if require(script.Parent.Parent.Util.FeatureFlags).get("trading") == false then
+		AnnounceService.toPlayer(player, { text = "Trading is paused for maintenance.", seconds = 3 })
+		return
+	end
 	local target = type(p.userId) == "number" and Players:GetPlayerByUserId(p.userId)
 	if not target or target == player or sessions[player] or sessions[target] then
 		return

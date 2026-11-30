@@ -32,6 +32,7 @@ function OverboardService.start()
 						local safe = lastSafe[player]
 						if safe then
 							root.AssemblyLinearVelocity = Vector3.zero
+							player:SetAttribute("ServerMovedAt", os.clock()) -- not a cheat (SecurityService)
 							root.CFrame = safe + Vector3.new(0, 3, 0)
 						else
 							player:LoadCharacter()
