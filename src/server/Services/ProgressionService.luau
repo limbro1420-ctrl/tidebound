@@ -1,0 +1,96 @@
+--!strict
+-- Levels, XP and gold. Level-ups grant Fate Shards (section 10) and raise max health.
+-- Leaderstats show level and gold on the player list.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Progression = require(Shared.Config.Progression)
+
+local DataService = require(script.Parent.DataService)
+local AnnounceService = require(script.Parent.AnnounceService)
+
+local ProgressionService = {}
+
+local levelUpEvent = Instance.new("BindableEvent")
+ProgressionService.LevelUp = levelUpEvent.Event -- (player, newLevel)
+
+-- Other services read these to stay in sync with the player's level.
+local function publish(player: Player, data: DataService.PlayerData)
+	player:SetAttribute("Level", data.level)
+	player:SetAttribute("Xp", data.xp)
+	player:SetAttribute("XpToNext", Progression.xpToNext(data.level))
+	player:SetAttribute("Gold", data.gold)
+	local stats = player:FindFirstChild("leaderstats")
+	if stats then
+		(stats:FindFirstChild("Level") :: IntValue).Value = data.level;
+		(stats:FindFirstChild("Gold") :: IntValue).Value = data.gold
+	end
+end
+
+function ProgressionService.addXp(player: Player, amount: number)
+	local data = DataService.get(player)
+	if not data or amount <= 0 or data.level >= Progression.MaxLevel then
+		return
+	end
+	data.xp += math.floor(amount)
+	local gained = 0
+	while data.level < Progression.MaxLevel and data.xp >= Progression.xpToNext(data.level) do
+		data.xp -= Progression.xpToNext(data.level)
+		data.level += 1
+		gained += 1
+		if data.level % Progression.FateShardEvery == 0 then
+			data.fateShards += 1
+		end
+		levelUpEvent:Fire(player, data.level)
+	end
+	if data.level >= Progression.MaxLevel then
+		data.xp = 0
+	end
+	if gained > 0 then
+		AnnounceService.toPlayer(player, {
+			text = `Level {data.level}!`,
+			color = Color3.fromRGB(255, 220, 110),
+			seconds = 3,
+		})
+	end
+	publish(player, data)
+end
+
+function ProgressionService.addGold(player: Player, amount: number): boolean
+	local data = DataService.get(player)
+	if not data then
+		return false
+	end
+	if amount < 0 and data.gold < -amount then
+		return false
+	end
+	data.gold += math.floor(amount)
+	publish(player, data)
+	return true
+end
+
+function ProgressionService.level(player: Player): number
+	local data = DataService.get(player)
+	return if data then data.level else 1
+end
+
+function ProgressionService.init() end
+
+function ProgressionService.start()
+	DataService.Loaded:Connect(function(player: Player, data: DataService.PlayerData)
+		local stats = Instance.new("Folder")
+		stats.Name = "leaderstats"
+		local level = Instance.new("IntValue")
+		level.Name = "Level"
+		level.Parent = stats
+		local gold = Instance.new("IntValue")
+		gold.Name = "Gold"
+		gold.Parent = stats
+		stats.Parent = player
+		publish(player, data)
+	end)
+end
+
+return ProgressionService

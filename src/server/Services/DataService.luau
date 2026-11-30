@@ -14,6 +14,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TableUtil = require(ReplicatedStorage:WaitForChild("Shared").Util.TableUtil)
 
 export type StoredFruit = { id: string, rarity: string, boundUntil: number?, foundAt: number }
+export type Mastery = { level: number, xp: number, nodes: { [string]: number }, awakened: boolean }
+export type SkillLevel = { level: number, xp: number }
 export type PlayerData = {
 	schema: number,
 	destiny: any, -- DestinyRoller.Destiny or nil before the first roll
@@ -24,9 +26,15 @@ export type PlayerData = {
 	storageSlots: number,
 	compassRange: number,
 	relicShards: number,
+	level: number,
+	xp: number,
+	gold: number,
+	mastery: { [string]: Mastery }, -- per fruit, kept when switching (section 7)
+	discipline: string,
+	disciplines: { [string]: SkillLevel },
 }
 
-local SCHEMA = 1
+local SCHEMA = 2
 local AUTOSAVE_SECONDS = 75
 
 local TEMPLATE: PlayerData = {
@@ -39,6 +47,17 @@ local TEMPLATE: PlayerData = {
 	storageSlots = 3,
 	compassRange = 300,
 	relicShards = 0,
+	level = 1,
+	xp = 0,
+	gold = 0,
+	mastery = {},
+	discipline = "blade",
+	disciplines = {
+		blade = { level = 1, xp = 0 },
+		gun = { level = 1, xp = 0 },
+		fist = { level = 1, xp = 0 },
+		harpoon = { level = 1, xp = 0 },
+	},
 }
 
 local DataService = {}
