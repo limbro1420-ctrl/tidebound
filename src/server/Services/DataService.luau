@@ -1,0 +1,158 @@
+--!strict
+--[[
+	Player data (design doc, section 11): session-locked profiles via ProfileStore.
+
+	Drop ProfileStore.luau (github.com/MadStudioRoblox/ProfileStore) into src/server/Vendor/.
+	Without it, data is kept in memory only and a warning is printed. That's fine for
+	Studio play-tests, never for a live server.
+]]
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TableUtil = require(ReplicatedStorage:WaitForChild("Shared").Util.TableUtil)
+
+export type StoredFruit = { id: string, rarity: string, boundUntil: number?, foundAt: number }
+export type PlayerData = {
+	schema: number,
+	destiny: any, -- DestinyRoller.Destiny or nil before the first roll
+	destinyPity: { sinceLegendary: number, sinceMythical: number },
+	destinyPresets: { [string]: any }, -- keyed "1".."3": DataStores dislike sparse arrays
+	fateShards: number,
+	fruit: { eaten: string?, stored: { StoredFruit } },
+	storageSlots: number,
+	compassRange: number,
+	relicShards: number,
+}
+
+local SCHEMA = 1
+local AUTOSAVE_SECONDS = 75
+
+local TEMPLATE: PlayerData = {
+	schema = SCHEMA,
+	destiny = nil,
+	destinyPity = { sinceLegendary = 0, sinceMythical = 0 },
+	destinyPresets = {},
+	fateShards = 0,
+	fruit = { eaten = nil, stored = {} },
+	storageSlots = 3,
+	compassRange = 300,
+	relicShards = 0,
+}
+
+local DataService = {}
+
+local profiles: { [Player]: any } = {}
+local loadedEvent = Instance.new("BindableEvent")
+DataService.Loaded = loadedEvent.Event -- (player, data)
+
+local store: any = nil
+
+local function loadProfileStore()
+	local vendor = script.Parent.Parent:FindFirstChild("Vendor")
+	local module = vendor and vendor:FindFirstChild("ProfileStore")
+	if module and module:IsA("ModuleScript") then
+		local ProfileStore = require(module) :: any
+		store = ProfileStore.New("PlayerData_v1", TEMPLATE)
+	else
+		warn("[DataService] ProfileStore not found in Server/Vendor: player data will NOT be saved.")
+	end
+end
+
+local function memoryProfile(): any
+	return {
+		Data = TableUtil.deepCopy(TEMPLATE),
+		Save = function() end,
+		EndSession = function() end,
+	}
+end
+
+local function migrate(data: PlayerData)
+	-- Bump SCHEMA and add steps here when the data shape changes.
+	data.schema = SCHEMA
+end
+
+local function onPlayerAdded(player: Player)
+	local profile: any
+	if store then
+		profile = store:StartSessionAsync(`Player_{player.UserId}`, {
+			Cancel = function()
+				return player.Parent ~= Players
+			end,
+		})
+		if not profile then
+			player:Kick("Your save couldn't be loaded. Please rejoin.")
+			return
+		end
+		profile:AddUserId(player.UserId)
+		profile:Reconcile()
+		profile.OnSessionEnd:Connect(function()
+			profiles[player] = nil
+			player:Kick("Your save was opened on another server. Please rejoin.")
+		end)
+	else
+		profile = memoryProfile()
+	end
+
+	if player.Parent ~= Players then
+		profile:EndSession()
+		return
+	end
+	migrate(profile.Data)
+	profiles[player] = profile
+	loadedEvent:Fire(player, profile.Data)
+end
+
+function DataService.get(player: Player): PlayerData?
+	local profile = profiles[player]
+	return if profile then profile.Data else nil
+end
+
+-- Yields until the player's data is loaded, or returns nil if they leave first.
+function DataService.waitFor(player: Player): PlayerData?
+	while player.Parent == Players do
+		local data = DataService.get(player)
+		if data then
+			return data
+		end
+		task.wait(0.1)
+	end
+	return nil
+end
+
+function DataService.init()
+	loadProfileStore()
+end
+
+function DataService.start()
+	Players.PlayerAdded:Connect(onPlayerAdded)
+	for _, player in Players:GetPlayers() do
+		task.spawn(onPlayerAdded, player)
+	end
+	Players.PlayerRemoving:Connect(function(player)
+		local profile = profiles[player]
+		profiles[player] = nil
+		if profile then
+			profile:EndSession()
+		end
+	end)
+
+	-- ProfileStore's own auto-save is slower than the doc's 60–90 s target.
+	task.spawn(function()
+		while true do
+			task.wait(AUTOSAVE_SECONDS)
+			for _, profile in profiles do
+				if typeof(profile.Save) == "function" then
+					task.spawn(profile.Save, profile)
+				end
+			end
+		end
+	end)
+
+	if RunService:IsStudio() and not store then
+		print("[DataService] Using in-memory data for this Studio session.")
+	end
+end
+
+return DataService

@@ -13,6 +13,7 @@
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local CollectionService = game:GetService("CollectionService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local IslandStyle = require(Shared.Config.IslandStyle)
@@ -45,6 +46,8 @@ type Ctx = {
 	ground: number,
 	dockAngle: number,
 	occupied: { { pos: Vector3, r: number } },
+	mesaTop: Vector3?,
+	dockEnd: Vector3?,
 }
 
 local TAU = math.pi * 2
@@ -186,14 +189,14 @@ local function buildGround(ctx: Ctx)
 	local p = ctx.palette
 
 	layer(ctx, g, {
-		top = ctx.water - 0.4,
+		top = ctx.water - 1.8, -- just under the lowest wave trough; seen through the water
 		height = 1,
 		ring = 0.8,
 		lobe = 0.75,
 		core = 1.7,
 		count = 14,
 		colors = { p.shallows },
-		partOpts = { decor = true, transparency = 0.15, shadow = false },
+		partOpts = { decor = true, shadow = false },
 	})
 	layer(ctx, g, {
 		top = ctx.water + IslandStyle.BeachHeight,
@@ -259,6 +262,7 @@ local function rockCluster(ctx: Ctx, parent: Instance, pos: Vector3, scale: numb
 			CFrame.new(pos.X, highest, pos.Z) * CFrame.Angles(0, rand(ctx, 0, TAU), 0),
 			shade(ctx, p.rockTop)
 		)
+		ctx.mesaTop = Vector3.new(pos.X, highest + 1, pos.Z)
 	end
 end
 
@@ -485,6 +489,7 @@ local function buildDock(ctx: Ctx): Vector3
 	local start = polar(ctx, ctx.radius * 0.88, ctx.dockAngle, ctx.water)
 	local mainLen = rand(ctx, 48, 66)
 	local endCf = pier(ctx, f, start, dir, mainLen)
+	ctx.dockEnd = endCf.Position
 
 	-- The L-shaped arm.
 	local turn = if ctx.rng:NextNumber() < 0.5 then 1 else -1
@@ -619,8 +624,65 @@ local Landmarks: { [string]: (Ctx, Instance, Vector3, Vector3) -> () } = {
 		block(parent, Vector3.new(4, 3, 4), CFrame.new(pos + Vector3.new(0, 35.5, 0)), Color3.fromRGB(255, 220, 120), { decor = true, shadow = false }).Material =
 			Enum.Material.Neon
 		block(parent, Vector3.new(9, 1, 9), CFrame.new(pos + Vector3.new(0, 37.5, 0)), pick(ctx, p.roof))
+
+		-- The fortune-teller's shrine, where Destiny presets are switched (design doc, 4.1).
+		local shrinePos = pos + Vector3.new(14, 0, 0)
+		block(parent, Vector3.new(6, 1, 6), CFrame.new(shrinePos + Vector3.new(0, 0.5, 0)), pick(ctx, p.rock))
+		local stone = block(parent, Vector3.new(2.5, 6, 1.2), CFrame.new(shrinePos + Vector3.new(0, 4, 0)), Color3.fromRGB(90, 200, 230))
+		stone.Material = Enum.Material.Neon
+		stone.Name = "DestinyShrine"
+		CollectionService:AddTag(stone, "DestinyShrine")
 	end,
 }
+
+----------------------------------------------------------------------------
+-- fruit spawn nodes (design doc, section 4.2): invisible tagged parts
+
+local function fruitNode(ctx: Ctx, parent: Instance, zone: string, pos: Vector3)
+	local node = block(parent, Vector3.new(2, 2, 2), CFrame.new(pos + Vector3.new(0, 1.5, 0)), Color3.new(1, 1, 1), {
+		decor = true,
+		transparency = 1,
+		shadow = false,
+	})
+	node.Name = `FruitNode_{zone}`
+	node:SetAttribute("Weight", 1)
+	node:SetAttribute("Island", ctx.spec.name)
+	CollectionService:AddTag(node, `FruitNode_{zone}`)
+end
+
+local function findSpot(ctx: Ctx, origin: Vector3, rMin: number, rMax: number): Vector3?
+	for _ = 1, 30 do
+		local pos = inDisc(ctx, origin, rMin, rMax, ctx.ground)
+		if isFree(ctx, pos, 3) then
+			return pos
+		end
+	end
+	return nil
+end
+
+local function buildFruitNodes(ctx: Ctx, townCenter: Vector3, landmarkPos: Vector3?, dockEnd: Vector3)
+	local f = folder(ctx.model, "FruitNodes")
+	for _ = 1, 3 do
+		local pos = findSpot(ctx, townCenter, 0, ctx.radius * 0.38)
+		if pos then
+			fruitNode(ctx, f, "Village", pos)
+		end
+	end
+	for _ = 1, 3 do
+		local pos = findSpot(ctx, ctx.center, ctx.radius * 0.45, ctx.radius * 0.8)
+		if pos then
+			fruitNode(ctx, f, "Forest", pos)
+		end
+	end
+	if ctx.mesaTop then
+		fruitNode(ctx, f, "Peak", ctx.mesaTop)
+	end
+	if landmarkPos then
+		fruitNode(ctx, f, "Temple", landmarkPos + Vector3.new(0, 3, 0))
+	end
+	-- The far end of the pier stands in for a wreck until wrecks are built.
+	fruitNode(ctx, f, "Wreck", Vector3.new(dockEnd.X, ctx.water + 2.5, dockEnd.Z))
+end
 
 ----------------------------------------------------------------------------
 
@@ -647,6 +709,8 @@ function IslandBuilder.build(spec: Spec): Model
 		ground = water + IslandStyle.GroundHeight,
 		dockAngle = spec.dockAngle or rng:NextNumber() * TAU,
 		occupied = {},
+		mesaTop = nil,
+		dockEnd = nil,
 	}
 
 	buildGround(ctx)
@@ -674,6 +738,7 @@ function IslandBuilder.build(spec: Spec): Model
 	buildTown(ctx, townCenter)
 	buildPalms(ctx)
 	buildProps(ctx)
+	buildFruitNodes(ctx, townCenter, if spec.landmark then landmarkPos else nil, ctx.dockEnd or dockStart)
 
 	-- Island LOD for StreamingEnabled (design doc, section 11).
 	model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
