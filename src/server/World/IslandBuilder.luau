@@ -491,6 +491,18 @@ local function buildDock(ctx: Ctx): Vector3
 	local endCf = pier(ctx, f, start, dir, mainLen)
 	ctx.dockEnd = endCf.Position
 
+	-- Summon point: a lantern post at the pier's end. Ships appear in open water past it.
+	local post = block(f, Vector3.new(1.2, 6, 1.2), endCf * CFrame.new(4.5, 3, -0.5), ctx.palette.post)
+	post.Name = "ShipDock"
+	local lamp = block(f, Vector3.new(1.6, 1.6, 1.6), endCf * CFrame.new(4.5, 6.8, -0.5), Color3.fromRGB(255, 214, 120), { decor = true, shadow = false })
+	lamp.Material = Enum.Material.Neon
+	local spawnPos = endCf * CFrame.new(0, 0, -26)
+	post:SetAttribute("SpawnCFrame", CFrame.lookAt(
+		Vector3.new(spawnPos.X, ctx.water, spawnPos.Z),
+		Vector3.new(spawnPos.X, ctx.water, spawnPos.Z) + dir
+	))
+	CollectionService:AddTag(post, "ShipDock")
+
 	-- The L-shaped arm.
 	local turn = if ctx.rng:NextNumber() < 0.5 then 1 else -1
 	local armDir = (CFrame.Angles(0, turn * math.pi / 2, 0)):VectorToWorldSpace(dir)

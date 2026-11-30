@@ -1,0 +1,67 @@
+--!strict
+-- Hull classes and sailing rules (design doc, section 5).
+-- Speeds are placeholders to tune in play-tests; the doc sets the relationships, not the numbers.
+
+export type Hull = {
+	name: string,
+	unlockLevel: number,
+	crew: { min: number, max: number },
+	slots: { cannon: number, cabin: number, deco: number },
+	length: number, -- studs
+	width: number,
+	speed: number, -- studs/s at full sail, crosswind
+	accel: number, -- studs/s²
+	turnRate: number, -- radians/s at full speed
+	floatHeight: number, -- deck height above the water surface
+	hp: number,
+}
+
+local ShipConfig = {}
+
+ShipConfig.Hulls = {
+	Skiff = {
+		name = "Skiff",
+		unlockLevel = 1,
+		crew = { min = 1, max = 2 },
+		slots = { cannon = 2, cabin = 0, deco = 2 },
+		length = 22,
+		width = 8,
+		speed = 52,
+		accel = 14,
+		turnRate = math.rad(55),
+		floatHeight = 1.6,
+		hp = 800,
+	},
+	Sloop = {
+		name = "Sloop",
+		unlockLevel = 25,
+		crew = { min = 2, max = 4 },
+		slots = { cannon = 4, cabin = 1, deco = 4 },
+		length = 34,
+		width = 11,
+		speed = 46,
+		accel = 10,
+		turnRate = math.rad(38),
+		floatHeight = 2.2,
+		hp = 1800,
+	},
+} :: { [string]: Hull }
+
+-- Wind (section 5, "Stats and upgrades").
+ShipConfig.TailwindBonus = 0.20 -- running with the wind
+ShipConfig.HeadwindPenalty = 0.40 -- sailing straight into it
+ShipConfig.RowingFactor = 0.35 -- rowing ignores the wind but is slow
+ShipConfig.ReverseFactor = 0.3
+ShipConfig.MinTurnFactor = 0.3 -- share of the turn rate available when stopped
+
+-- Wind direction is a workspace attribute the server drifts slowly ("WindAngle", radians:
+-- the direction the wind blows TOWARD, 0 = north/-Z).
+ShipConfig.WindShiftSeconds = 20
+ShipConfig.WindShiftMax = math.rad(12)
+
+-- Anti-cheat: server takes the helm back if a ship moves faster than this times its top speed.
+ShipConfig.SpeedTolerance = 1.35
+
+ShipConfig.DockTag = "ShipDock"
+
+return ShipConfig

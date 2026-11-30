@@ -14,6 +14,7 @@ local order = {
 	"AnnounceService",
 	"DestinyService",
 	"FruitSpawnService",
+	"ShipService",
 	"OverboardService",
 }
 

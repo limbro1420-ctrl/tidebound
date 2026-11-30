@@ -37,7 +37,14 @@ function OverboardService.start()
 							player:LoadCharacter()
 						end
 					elseif humanoid.FloorMaterial ~= Enum.Material.Air and root.Position.Y > Waves.SeaLevel + 1 then
-						lastSafe[player] = root.CFrame
+						-- Only remember solid ground, never a moving ship deck.
+						local params = RaycastParams.new()
+						params.FilterDescendantsInstances = { character :: Model }
+						local hit = workspace:Raycast(root.Position, Vector3.new(0, -8, 0), params)
+						local ships = workspace:FindFirstChild("Ships")
+						if hit and not (ships and hit.Instance:IsDescendantOf(ships)) then
+							lastSafe[player] = root.CFrame
+						end
 					end
 				end
 			end
