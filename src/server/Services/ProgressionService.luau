@@ -41,9 +41,16 @@ function ProgressionService.addGoldHook(hook: (Player, number) -> number)
 	table.insert(goldHooks, hook)
 end
 
+local overflowEvent = Instance.new("BindableEvent")
+ProgressionService.XpAtCap = overflowEvent.Event -- (player, amount): XP earned at the level cap (Renown)
+
 function ProgressionService.addXp(player: Player, amount: number)
 	local data = DataService.get(player)
-	if not data or amount <= 0 or data.level >= Progression.MaxLevel then
+	if not data or amount <= 0 then
+		return
+	end
+	if data.level >= Progression.MaxLevel then
+		overflowEvent:Fire(player, amount)
 		return
 	end
 	local bonus = 0

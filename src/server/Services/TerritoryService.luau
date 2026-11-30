@@ -168,6 +168,10 @@ local function payIncome(towerId: string)
 		owners[towerId] = updated
 		local amount = CrewConfig.TowerIncome * seaTier()
 		CrewService.mutate(crewId, function(c)
+			-- A lost crew invasion stops tower income for 24 hours.
+			if ((c :: any).incomeBlockedUntil or 0) > os.time() then
+				return false
+			end
 			c.treasury += amount
 			c.weeklyIncome += amount
 			c.xp += 25

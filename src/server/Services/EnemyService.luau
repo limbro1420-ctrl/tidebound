@@ -32,7 +32,7 @@ local AnnounceService = require(script.Parent.AnnounceService)
 
 type Npc = {
 	def: Enemies.Enemy,
-	spawn: BasePart,
+	spawn: BasePart?,
 	model: Model,
 	humanoid: Humanoid,
 	root: BasePart,
@@ -42,6 +42,7 @@ type Npc = {
 	cooldowns: { [string]: number },
 	nextWander: number,
 	enraged: boolean,
+	leash: number?,
 }
 
 local EnemyService = {}
@@ -86,9 +87,11 @@ local function template(def: Enemies.Enemy): Model
 	return model
 end
 
-local function spawnNpc(def: Enemies.Enemy, at: Vector3, spawn: BasePart)
-	if not spawn:IsDescendantOf(workspace) then
-		return -- its island is hidden (Hollowmoon outside an eclipse)
+export type SpawnOptions = { onDeath: ((Model, { Player }) -> ())?, leash: number?, parent: Instance?, aggro: number? }
+
+local function spawnNpc(def: Enemies.Enemy, at: Vector3, spawn: BasePart?, options: SpawnOptions?): Model?
+	if spawn and not spawn:IsDescendantOf(workspace) then
+		return nil -- its island is hidden (Hollowmoon outside an eclipse)
 	end
 	local model = template(def):Clone()
 	local humanoid = model:FindFirstChildOfClass("Humanoid") :: Humanoid
@@ -127,22 +130,49 @@ local function spawnNpc(def: Enemies.Enemy, at: Vector3, spawn: BasePart)
 	}
 	npcs[model] = npc
 
+	if options then
+		npc.leash = options.leash
+		if options.parent then
+			model.Parent = options.parent
+		end
+	end
 	humanoid.Died:Connect(function()
 		npcs[model] = nil
-		EnemyService.reward(npc)
+		local players = EnemyService.reward(npc)
+		if options and options.onDeath then
+			task.spawn(options.onDeath, model, players)
+		end
 		task.delay(3, function()
 			model:Destroy()
 		end)
-		task.delay(def.respawn, function()
-			spawnNpc(def, at, spawn)
-		end)
+		if spawn then
+			task.delay(def.respawn, function()
+				spawnNpc(def, at, spawn)
+			end)
+		end
 	end)
+	return model
+end
+
+-- Spawns a one-off enemy (raid phases, world bosses, dungeons, invasions, Awakening echoes).
+-- It never respawns; options.onDeath runs with the players who earned the kill.
+function EnemyService.spawnCustom(def: Enemies.Enemy, at: Vector3, options: SpawnOptions?): Model?
+	return spawnNpc(def, at, nil, options)
+end
+
+function EnemyService.despawnAll(parent: Instance)
+	for model in npcs do
+		if model:IsDescendantOf(parent) then
+			npcs[model] = nil
+			model:Destroy()
+		end
+	end
 end
 
 ----------------------------------------------------------------------------
 -- rewards
 
-function EnemyService.reward(npc: Npc)
+function EnemyService.reward(npc: Npc): { Player }
 	local def = npc.def
 	local contributions = CombatService.contributions(npc.humanoid)
 	local total = 0
@@ -150,7 +180,7 @@ function EnemyService.reward(npc: Npc)
 		total += amount
 	end
 	if total <= 0 then
-		return
+		return {}
 	end
 	local players: { Player } = {}
 	for key, amount in contributions do
@@ -187,6 +217,7 @@ function EnemyService.reward(npc: Npc)
 	if def.boss then
 		AnnounceService.toAll({ text = `{def.name} has been defeated!`, color = Color3.fromRGB(255, 220, 110), seconds = 5 })
 	end
+	return players
 end
 
 ----------------------------------------------------------------------------
@@ -220,7 +251,7 @@ local function think(npc: Npc, now: number)
 
 	-- Leash: too far from home, go back and heal.
 	local fromHome = (npc.root.Position - npc.home).Magnitude
-	if fromHome > LEASH then
+	if fromHome > (npc.leash or LEASH) then
 		npc.target = nil
 		npc.humanoid:MoveTo(npc.home)
 		npc.humanoid.Health = npc.humanoid.MaxHealth

@@ -466,7 +466,9 @@ local handlers: { [string]: (Player, DataService.PlayerData, any) -> () } = {
 			return
 		end
 		local best: Vector3? = nil
-		local bestDist = math.min(data.compassRange, FruitConfig.CompassMaxRange)
+		local bonus = player:GetAttribute("CompassBonus")
+		local range = data.compassRange + (if type(bonus) == "number" then bonus else 0)
+		local bestDist = math.min(range, FruitConfig.CompassMaxRange)
 		for _, fruit in live do
 			local pos = fruit.model:GetPivot().Position
 			local dist = (pos - root.Position).Magnitude

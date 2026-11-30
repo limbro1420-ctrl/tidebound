@@ -39,6 +39,7 @@ local slots: { Slot } = {
 	{ key = "4", slot = 4 },
 	{ key = "5", slot = 5 },
 	{ key = "T", slot = "ult" },
+	{ key = "Y", slot = "ult2" },
 }
 
 ----------------------------------------------------------------------------
@@ -56,6 +57,17 @@ local function abilityIn(slot: any): (Abilities.Ability?, boolean)
 			return nil, false
 		end
 		return Abilities.Fruits[fruit].ultimate, mastery and mastery.level >= Progression.UltimateUnlock or false
+	end
+	if slot == "ult2" then
+		if not fruit or not mastery or not mastery.awakened then
+			return nil, false
+		end
+		local base = Abilities.Fruits[fruit].ultimate
+		local awakened = table.clone(base) :: any
+		awakened.id = base.id .. "_awakened"
+		awakened.name = base.name .. " (Awakened)"
+		awakened.fx = `{base.element}_AwakenedUlt`
+		return awakened, mastery.level >= 350
 	end
 	if fruit then
 		local level = if mastery then mastery.level else 1
@@ -188,7 +200,7 @@ local function buildHud()
 	hud.Name = "CombatHud"
 	hud.AnchorPoint = Vector2.new(0.5, 1)
 	hud.Position = UDim2.new(0.5, 0, 1, -100)
-	hud.Size = UDim2.fromOffset(420, 120)
+	hud.Size = UDim2.fromOffset(480, 120)
 	hud.BackgroundTransparency = 1
 	hud.Parent = Ui.root()
 
@@ -410,6 +422,7 @@ function CombatController.start()
 		[Enum.KeyCode.Four] = 4,
 		[Enum.KeyCode.Five] = 5,
 		[Enum.KeyCode.T] = "ult",
+		[Enum.KeyCode.Y] = "ult2",
 		[Enum.KeyCode.ButtonX] = "basic",
 		[Enum.KeyCode.ButtonY] = 1,
 		[Enum.KeyCode.ButtonB] = 2,

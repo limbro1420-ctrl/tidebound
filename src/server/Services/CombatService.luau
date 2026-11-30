@@ -211,11 +211,12 @@ function CombatService.statsOf(humanoid: Humanoid): { [string]: any }
 	local fruit = fruitOf(info.player)
 	if fruit then
 		local resonance = Abilities.Fruits[fruit]
-		if resonance then
-			addStats(total, resonance.passive.stats)
-		end
 		local data = info.player and DataService.get(info.player)
 		local mastery = data and data.mastery[fruit]
+		if resonance then
+			-- Awakening changes the passive: its stats grow by half.
+			addStats(total, resonance.passive.stats, if mastery and mastery.awakened then 1.5 else 1)
+		end
 		if mastery and not workspace:GetAttribute("NormalizedStats") then
 			for nodeId, rank in mastery.nodes do
 				local node = Abilities.findNode(nodeId)
@@ -491,6 +492,15 @@ CombatService.Damaged = damagedEvent.Event -- (target: Humanoid, attacker: Human
 -- source: "ability" | "discipline" | "burn" | "cannon" | "npc" | other systems' tags
 function CombatService.dealDamage(attacker: Humanoid?, target: Humanoid, base: number, source: string, ability: Ability?, element: string?): number
 	if not alive(target) then
+		return 0
+	end
+	-- Raid mechanics: shielded bosses take nothing; puzzle pylons only break to their element.
+	local model = target.Parent
+	if model and model:GetAttribute("Shielded") == true then
+		return 0
+	end
+	local needs = model and model:GetAttribute("RequiresElement")
+	if type(needs) == "string" and element ~= needs then
 		return 0
 	end
 	local tInfo = infoOf(target)
@@ -950,6 +960,20 @@ local function abilityFor(player: Player, slot: any): (Ability?, string?, string
 		return discipline.basic, "discipline", nil
 	end
 	local fruit = data.fruit.eaten
+	if slot == "ult2" then
+		-- The Awakening's second ultimate.
+		local m = fruit and data.mastery[fruit]
+		if not fruit or not m or not m.awakened or m.level < 350 then
+			return nil, nil, "Awaken this fruit and reach mastery 350 for a second ultimate."
+		end
+		local base = Abilities.Fruits[fruit].ultimate
+		local awakened = table.clone(base) :: any
+		awakened.id = base.id .. "_awakened"
+		awakened.name = base.name .. " (Awakened)"
+		awakened.damage = (base.damage or 0) * 1.3
+		awakened.fx = `{base.element}_AwakenedUlt`
+		return awakened, "ability", nil
+	end
 	if slot == "ult" then
 		if not fruit then
 			return nil, nil, "Eat a Relic Fruit to unlock an ultimate."
@@ -1007,7 +1031,7 @@ local function onCast(player: Player, payload: any)
 	local fruit = data.fruit.eaten
 	local resonance = fruit and Abilities.Fruits[fruit]
 	local rule = resonance and resonance.burden.rule
-	local isUlt = payload.slot == "ult"
+	local isUlt = payload.slot == "ult" or payload.slot == "ult2"
 
 	if isUlt and rule == "ultOncePerLife" and ultUsedThisLife[player] then
 		remote:FireClient(player, "Error", { message = "Once per life." })

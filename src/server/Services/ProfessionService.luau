@@ -29,11 +29,14 @@ local QuestService = require(script.Parent.QuestService)
 local FruitSpawnService = require(script.Parent.FruitSpawnService)
 local VagrantService = require(script.Parent.VagrantService)
 local ShipService = require(script.Parent.ShipService)
+local EndgameService = require(script.Parent.EndgameService)
 
 local ProfessionService = {}
 
 local craftedEvent = Instance.new("BindableEvent")
 ProfessionService.Crafted = craftedEvent.Event -- (player, recipeId)
+local fishedEvent = Instance.new("BindableEvent")
+ProfessionService.Fished = fishedEvent.Event -- (player, count)
 
 local remote: RemoteEvent
 local allow = Net.rateLimiter(4, 8)
@@ -376,6 +379,12 @@ function ProfessionService.start()
 				AnnounceService.toPlayer(player, { text = "A Sunken Relic on the line! +5 Relic Shards", color = Color3.fromRGB(255, 220, 110) })
 			end
 			give(data, "fish", catch)
+			fishedEvent:Fire(player, catch)
+			local rare = EndgameService.rareFish(player)
+			if rare then
+				give(data, rare, 1)
+				AnnounceService.toPlayer(player, { text = `A rare catch: {(string.gsub(rare, "_", " "))}!`, color = Color3.fromRGB(150, 220, 255), seconds = 3 })
+			end
 			if has(data, "cook") then
 				addXp(player, data, "cook", 6)
 			end

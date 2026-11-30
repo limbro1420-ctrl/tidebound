@@ -247,6 +247,10 @@ local function label(player: Player)
 	if humanoid then
 		local title = player:GetAttribute("Title")
 		local name = player.DisplayName
+		local stars = player:GetAttribute("LegacyStars")
+		if type(stars) == "number" and stars > 0 then
+			name = `{name} {string.rep("★", math.min(stars, 5))}` -- New Tide legacy stars
+		end
 		if crew then
 			name = `[{crew.tag}] {name}`
 		end

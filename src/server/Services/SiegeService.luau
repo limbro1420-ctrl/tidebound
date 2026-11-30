@@ -36,6 +36,8 @@ local returnSea = "VerdantReach"
 local score = { attacker = 0, defender = 0 }
 local ended = false
 local towerCenter = Vector3.zero
+local setupWorld: (() -> ())? = nil
+local worldReady = false
 
 local SIDES = {
 	attacker = { team = "Attackers", color = BrickColor.new("Bright red"), at = Vector3.new(-160, 0, 0) },
@@ -129,6 +131,11 @@ local function onJoin(player: Player)
 		return
 	end
 	warId = warId or data.war
+	-- Sieges share the Raid place with raids: build the battlefield on the first warrior.
+	if setupWorld and not worldReady then
+		worldReady = true
+		setupWorld()
+	end
 	returnSea = if type(data.returnSea) == "string" then data.returnSea else returnSea
 	local side = if data.side == "defender" then "defender" else "attacker"
 	player:SetAttribute("SiegeSide", side)
@@ -140,10 +147,12 @@ end
 function SiegeService.init() end
 
 function SiegeService.start()
-	if Places.role() ~= "Siege" then
+	local role = Places.role()
+	if role ~= "Siege" and role ~= "Raid" then
 		return
 	end
 
+	setupWorld = function()
 	-- Teams and spawns.
 	for side, info in SIDES do
 		local team = Instance.new("Team")
@@ -199,6 +208,8 @@ function SiegeService.start()
 		end)
 	end
 
+	end
+
 	Players.PlayerAdded:Connect(onJoin)
 	for _, player in Players:GetPlayers() do
 		onJoin(player)
@@ -209,6 +220,10 @@ function SiegeService.start()
 		local started = os.clock()
 		while not ended do
 			task.wait(5)
+			if not worldReady then
+				started = os.clock()
+				continue
+			end
 			local present = { attacker = 0, defender = 0 }
 			for _, player in Players:GetPlayers() do
 				local side = player:GetAttribute("SiegeSide")

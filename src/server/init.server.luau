@@ -43,6 +43,10 @@ local order = {
 	"MarketService",
 	"ProfessionService",
 	"MonetizationService",
+	"EndgameService",
+	"WorldEventsService",
+	"InstanceService",
+	"RetentionService",
 }
 
 local loaded = {}

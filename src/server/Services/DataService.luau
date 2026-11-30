@@ -72,6 +72,19 @@ export type PlayerData = {
 	tidePass: { season: number, xp: number, premium: boolean, claimed: { [string]: boolean } },
 	meal: { id: string, untilTime: number }?,
 	marketIds: { string }, -- this player's open Bazaar listings, orders and auctions
+	renown: { season: number, level: number, xp: number },
+	gear: { [string]: string }, -- slot -> gear item id
+	codex: { fruits: { [string]: boolean }, bosses: { [string]: boolean }, lore: { [string]: boolean }, fish: { [string]: boolean }, titlesGiven: { [string]: boolean } },
+	raidLockouts: { [string]: string }, -- raid id -> week id
+	depths: { day: string, attempts: number, best: number },
+	dailies: { day: string, list: { any } },
+	calendar: { day: number, lastClaim: string },
+	logbook: { studs: number, sunk: number, storms: number, claimed: { [string]: boolean } },
+	mentor: { mentorId: number?, tokens: number, menteesDone: number },
+	lastLogin: number,
+	comebackUntil: number,
+	legacyStars: number,
+	votes: { [string]: string },
 }
 
 local SCHEMA = 2
@@ -137,6 +150,19 @@ local TEMPLATE: PlayerData = {
 	tidePass = { season = 0, xp = 0, premium = false, claimed = {} },
 	meal = nil,
 	marketIds = {},
+	renown = { season = 0, level = 0, xp = 0 },
+	gear = {},
+	codex = { fruits = {}, bosses = {}, lore = {}, fish = {}, titlesGiven = {} },
+	raidLockouts = {},
+	depths = { day = "", attempts = 0, best = 0 },
+	dailies = { day = "", list = {} },
+	calendar = { day = 0, lastClaim = "" },
+	logbook = { studs = 0, sunk = 0, storms = 0, claimed = {} },
+	mentor = { mentorId = nil, tokens = 0, menteesDone = 0 },
+	lastLogin = 0,
+	comebackUntil = 0,
+	legacyStars = 0,
+	votes = {},
 }
 
 local DataService = {}
