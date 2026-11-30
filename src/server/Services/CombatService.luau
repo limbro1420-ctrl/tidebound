@@ -875,7 +875,8 @@ Executors.Rewind = function(cast)
 			local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 			if humanoid and alive(humanoid) then
 				best:SetAttribute("ServerMovedAt", os.clock()) -- not a cheat (SecurityService)
-				(humanoid.RootPart :: BasePart).CFrame = snap.cf
+				local rewindRoot = humanoid.RootPart :: BasePart
+				rewindRoot.CFrame = snap.cf
 				humanoid.Health = math.max(humanoid.Health, math.min(humanoid.MaxHealth, snap.hp))
 				FxService.play("arcane_Buff", { from = snap.cf.Position, radius = 6 })
 			end

@@ -1184,9 +1184,9 @@ function IslandBuilder.build(spec: Spec): Model
 		CollectionService:AddTag(column, "Updraft")
 	end
 
-	-- Island LOD for StreamingEnabled (design doc, section 11).
+	-- Islands stream in whole (design doc, section 11). Faraway imposters (LevelOfDetail =
+	-- StreamingMesh) can only be set in Studio's Properties panel, not from a script.
 	model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
-	model.LevelOfDetail = Enum.ModelLevelOfDetail.StreamingMesh
 	model.WorldPivot = CFrame.new(ctx.center.X, ctx.ground, ctx.center.Z)
 	return model
 end
