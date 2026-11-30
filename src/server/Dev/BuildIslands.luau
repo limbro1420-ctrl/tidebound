@@ -46,15 +46,26 @@ return function(key: string?)
 	end
 
 	local specs = if key and Islands.Islands[key] then { Islands.Islands[key] } else Islands.forCurrentSea()
+	local failures = {}
 	for _, spec in specs do
 		local old = (container :: Instance):FindFirstChild(spec.name)
 		if old then
 			old:Destroy()
 		end
-		IslandBuilder.build(spec).Parent = container
-		print(`Built {spec.name}`)
+		-- One broken island shouldn't stop the others.
+		local ok, err = pcall(function()
+			IslandBuilder.build(spec).Parent = container
+		end)
+		if ok then
+			print(`Built {spec.name}`)
+		else
+			table.insert(failures, `{spec.name}: {err}`)
+		end
 	end
 
-	IslandStyle.applyLighting()
-	previewSea(specs)
+	pcall(IslandStyle.applyLighting)
+	pcall(previewSea, specs)
+	if #failures > 0 then
+		error("islands failed to build:\n" .. table.concat(failures, "\n"), 0)
+	end
 end

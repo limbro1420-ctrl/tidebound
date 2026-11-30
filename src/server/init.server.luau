@@ -1,15 +1,43 @@
 --!strict
 -- Server bootstrap: one script, ModuleScript services (design doc, section 11).
 -- Every service gets init() (set up, no yielding on other services) and then start().
+--
+-- Each step is protected: if one service fails, the rest still start, and the error is
+-- written to ReplicatedStorage.StartupErrors so the client can show it on screen.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Services = script.Services
 
--- Islands are normally saved in the place. Build them if this place has none (fresh test place).
-local Places = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared").Config.Places)
-local role = Places.role()
-if not workspace:FindFirstChild("Islands") and Places.SeaLevels[role] ~= nil then
-	require(script.Dev.BuildIslands)()
+local errors: { string } = {}
+local errorValue = Instance.new("StringValue")
+errorValue.Name = "StartupErrors"
+errorValue.Parent = ReplicatedStorage
+
+local function report(step: string, err: any)
+	local message = `[{step}] {tostring(err)}`
+	table.insert(errors, message)
+	warn("[Tidebound] " .. message)
+	errorValue.Value = table.concat(errors, "\n")
 end
+
+local function try(step: string, fn: () -> ())
+	local ok, err = xpcall(fn, function(e)
+		return tostring(e) .. "\n" .. debug.traceback(nil, 2)
+	end)
+	if not ok then
+		report(step, err)
+	end
+end
+
+-- Islands are normally saved in the place. Build them if this place has none (fresh test place).
+try("BuildIslands", function()
+	local Places = require(ReplicatedStorage:WaitForChild("Shared").Config.Places)
+	local role = Places.role()
+	if not workspace:FindFirstChild("Islands") and Places.SeaLevels[role] ~= nil then
+		require(script.Dev.BuildIslands)()
+	end
+end)
 
 local order = {
 	"DataService",
@@ -54,16 +82,27 @@ local order = {
 }
 
 -- Feature flags load first: services read them.
-require(script.Util.FeatureFlags).start()
+try("FeatureFlags", function()
+	require(script.Util.FeatureFlags).start()
+end)
 
-local loaded = {}
+local loaded: { { name: string, service: any } } = {}
 for _, name in order do
-	local service = require(Services:FindFirstChild(name) :: ModuleScript) :: any
-	service.init()
-	table.insert(loaded, service)
+	try(`{name}.init`, function()
+		local module = Services:FindFirstChild(name)
+		assert(module and module:IsA("ModuleScript"), `missing service module {name}`)
+		local service = require(module) :: any
+		service.init()
+		table.insert(loaded, { name = name, service = service })
+	end)
 end
-for _, service in loaded do
-	service.start()
+for _, entry in loaded do
+	-- start() may run long setup; give each its own thread so one can't block the rest.
+	task.spawn(function()
+		try(`{entry.name}.start`, function()
+			entry.service.start()
+		end)
+	end)
 end
 
-print("[Tidebound] server started")
+print(`[Tidebound] server started ({#loaded}/{#order} services, {#errors} errors)`)
