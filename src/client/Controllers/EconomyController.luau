@@ -142,7 +142,7 @@ local function renderInventory()
 		end
 	end
 	btn(panel, "Close", 0.02, 0.93, 0.12, function()
-		panel:Destroy()
+		Ui.close(panel)
 	end)
 end
 
@@ -160,7 +160,7 @@ local function renderTrade()
 	if not t then
 		local open = Ui.root():FindFirstChild("Trade")
 		if open then
-			open:Destroy()
+			Ui.close(open)
 		end
 		return
 	end
@@ -320,7 +320,7 @@ local function renderBazaar()
 		marketRemote:FireServer("Claim")
 	end)
 	btn(panel, "Close", 0.02, 0.92, 0.1, function()
-		panel:Destroy()
+		Ui.close(panel)
 	end)
 
 	if bazaar.mine then
@@ -396,7 +396,7 @@ local function renderShop()
 		end
 	end
 	btn(panel, "Close", 0.02, 0.92, 0.12, function()
-		panel:Destroy()
+		Ui.close(panel)
 	end)
 end
 
@@ -451,7 +451,7 @@ end
 local function toggle(name: string, render: () -> (), onOpen: (() -> ())?)
 	local open = Ui.root():FindFirstChild(name)
 	if open then
-		open:Destroy()
+		Ui.close(open)
 	else
 		if onOpen then
 			onOpen()
@@ -496,10 +496,10 @@ function EconomyController.start()
 			Ui.label(panel, `{payload.from} wants to trade`, UDim2.fromScale(0.9, 0.35), UDim2.fromScale(0.05, 0.08), GOLD)
 			Ui.button(panel, "Open trade", UDim2.fromScale(0.4, 0.3), UDim2.fromScale(0.06, 0.58), function()
 				tradeRemote:FireServer("Accept")
-				panel:Destroy()
+				Ui.close(panel)
 			end)
 			Ui.button(panel, "Decline", UDim2.fromScale(0.4, 0.3), UDim2.fromScale(0.54, 0.58), function()
-				panel:Destroy()
+				Ui.close(panel)
 			end)
 		elseif action == "Session" then
 			trade = payload

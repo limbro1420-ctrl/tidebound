@@ -18,6 +18,7 @@ local TweenService = game:GetService("TweenService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Abilities = require(ReplicatedStorage:WaitForChild("Shared").Config.Abilities)
+local Ui = require(script.Parent.Ui)
 
 export type Params = {
 	from: Vector3,
@@ -396,8 +397,14 @@ local Kinds: { [string]: Painter } = {
 		end
 	end,
 
-	Hit = function(p, color, _simple)
+	Hit = function(p, color, simple)
 		sphere(p.from, color, 0.6, 3.5, 0.15)
+		-- Damage numbers pop over the target.
+		local amount = (p :: any).amount
+		if type(amount) == "number" and not simple then
+			local big = (p :: any).crit == true
+			Ui.floatText(p.from, tostring(math.floor(amount)), if big then Color3.fromRGB(255, 120, 80) else color:Lerp(Color3.new(1, 1, 1), 0.5), big)
+		end
 	end,
 }
 

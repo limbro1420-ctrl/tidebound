@@ -96,7 +96,7 @@ local function showInventory()
 		end)
 	end
 	Ui.button(panel, "Close", UDim2.fromScale(0.3, 0.09), UDim2.fromScale(0.35, 0.87), function()
-		panel:Destroy()
+		Ui.close(panel)
 	end)
 end
 
@@ -140,7 +140,7 @@ function FruitController.start()
 		elseif input.KeyCode == Enum.KeyCode.F then
 			local open = Ui.root():FindFirstChild("Fruits")
 			if open then
-				open:Destroy()
+				Ui.close(open)
 			else
 				showInventory()
 			end
@@ -154,7 +154,7 @@ function FruitController.start()
 	Ui.button(Ui.root(), "Fruits", UDim2.fromOffset(110, 36), UDim2.new(0, 248, 1, -56), function()
 		local open = Ui.root():FindFirstChild("Fruits")
 		if open then
-			open:Destroy()
+			Ui.close(open)
 		else
 			showInventory()
 		end

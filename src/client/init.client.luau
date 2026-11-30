@@ -58,6 +58,8 @@ local Controllers = script.Controllers
 for _, name in {
 	"OceanController",
 	"WeatherController",
+	"AmbientController",
+	"CutsceneController",
 	"UpdraftController",
 	"DestinyController",
 	"FruitController",

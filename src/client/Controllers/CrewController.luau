@@ -339,7 +339,7 @@ render = function()
 	local panel = Ui.panel("Crew", UDim2.fromScale(0.72, 0.74))
 	local crew = state.crew
 	Ui.button(panel, "Close", UDim2.fromScale(0.18, 0.05), UDim2.fromScale(0.02, 0.93), function()
-		panel:Destroy()
+		Ui.close(panel)
 	end)
 	if not crew then
 		renderNoCrew(panel)
@@ -365,7 +365,7 @@ end
 local function toggle()
 	local open = Ui.root():FindFirstChild("Crew")
 	if open then
-		open:Destroy()
+		Ui.close(open)
 	else
 		remote:FireServer("Refresh")
 		render()
@@ -398,11 +398,11 @@ function CrewController.start()
 			Ui.label(panel, `{payload.from} invites you to [{payload.tag}] {payload.crew}`, UDim2.fromScale(0.9, 0.35), UDim2.fromScale(0.05, 0.08), GOLD)
 			Ui.button(panel, "Join", UDim2.fromScale(0.4, 0.3), UDim2.fromScale(0.06, 0.58), function()
 				remote:FireServer("Accept")
-				panel:Destroy()
+				Ui.close(panel)
 			end)
 			Ui.button(panel, "No thanks", UDim2.fromScale(0.4, 0.3), UDim2.fromScale(0.54, 0.58), function()
 				remote:FireServer("Decline")
-				panel:Destroy()
+				Ui.close(panel)
 			end)
 		elseif action == "Error" then
 			Ui.banner(tostring(payload.message), Color3.fromRGB(255, 160, 120), 3)

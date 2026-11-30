@@ -80,7 +80,7 @@ local function showDialog(d: { [string]: any })
 		end)
 	end
 	Ui.button(panel, "Close", UDim2.fromScale(0.25, 0.07), UDim2.fromScale(0.7, 0.89), function()
-		panel:Destroy()
+		Ui.close(panel)
 	end)
 end
 
@@ -101,7 +101,7 @@ local function showTitles()
 		end)
 	end
 	Ui.button(panel, "Close", UDim2.fromScale(0.4, 0.07), UDim2.fromScale(0.3, 0.9), function()
-		panel:Destroy()
+		Ui.close(panel)
 	end)
 end
 
@@ -190,7 +190,7 @@ function QuestController.start()
 		if not processed and input.KeyCode == Enum.KeyCode.J then
 			local open = Ui.root():FindFirstChild("Titles")
 			if open then
-				open:Destroy()
+				Ui.close(open)
 			else
 				showTitles()
 			end

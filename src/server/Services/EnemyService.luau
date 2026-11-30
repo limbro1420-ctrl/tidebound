@@ -29,6 +29,11 @@ local DataService = require(script.Parent.DataService)
 local ProgressionService = require(script.Parent.ProgressionService)
 local CombatService = require(script.Parent.CombatService)
 local AnnounceService = require(script.Parent.AnnounceService)
+local NpcStyle = require(script.Parent.Parent.World.NpcStyle)
+local Net = require(Shared.Net)
+
+local cutsceneRemote: RemoteEvent
+local introduced: { [string]: number } = {} -- "userId:bossModel" -> time, for boss intros
 
 type Npc = {
 	def: Enemies.Enemy,
@@ -43,6 +48,7 @@ type Npc = {
 	nextWander: number,
 	enraged: boolean,
 	leash: number?,
+	swing: () -> (),
 }
 
 local EnemyService = {}
@@ -75,6 +81,8 @@ local function template(def: Enemies.Enemy): Model
 	desc.RightLegColor = def.color:Lerp(Color3.new(0, 0, 0), 0.35)
 	local model = Players:CreateHumanoidModelFromDescription(desc, Enum.HumanoidRigType.R15)
 	model.Name = def.id
+	-- Outfits go on before scaling, so they scale with the body.
+	NpcStyle.dress(model, if def.boss then "boss" else "enemy", def.basic.element, #def.id * 31 + def.level)
 	if def.scale ~= 1 then
 		model:ScaleTo(def.scale)
 	end
@@ -127,6 +135,7 @@ local function spawnNpc(def: Enemies.Enemy, at: Vector3, spawn: BasePart?, optio
 		cooldowns = {},
 		nextWander = os.clock() + rng:NextNumber(2, 6),
 		enraged = false,
+		swing = NpcStyle.animate(humanoid),
 	}
 	npcs[model] = npc
 
@@ -272,6 +281,16 @@ local function think(npc: Npc, now: number)
 	end
 	npc.target = target
 
+	-- Boss intro cutscene the first time a boss turns on someone (once per 5 minutes each).
+	if target and def.boss then
+		local player = Players:GetPlayerFromCharacter(target.Parent)
+		local key = player and `{player.UserId}:{npc.model:GetDebugId()}`
+		if player and key and (introduced[key] or 0) < now - 300 then
+			introduced[key] = now
+			cutsceneRemote:FireClient(player, "BossIntro", { boss = npc.model, name = def.name, level = def.level })
+		end
+	end
+
 	if not target then
 		if now >= npc.nextWander then
 			npc.nextWander = now + rng:NextNumber(4, 8)
@@ -309,6 +328,7 @@ local function think(npc: Npc, now: number)
 	elseif now >= npc.nextBasic then
 		npc.nextBasic = now + def.basic.cooldown
 		npc.root.CFrame = CFrame.lookAt(npc.root.Position, Vector3.new(targetPos.X, npc.root.Position.Y, targetPos.Z))
+		npc.swing()
 		CombatService.npcCast(npc.humanoid, def.basic, targetPos)
 	end
 end
@@ -351,6 +371,7 @@ function EnemyService.refreshIsland(island: Instance, visible: boolean)
 end
 
 function EnemyService.init()
+	cutsceneRemote = Net.get("Cutscene")
 	folder = Instance.new("Folder")
 	folder.Name = "Enemies"
 	folder.Parent = workspace

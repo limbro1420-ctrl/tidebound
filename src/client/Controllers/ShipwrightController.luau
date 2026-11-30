@@ -96,7 +96,7 @@ end
 local function close()
 	local panel = Ui.root():FindFirstChild("Shipwright")
 	if panel then
-		panel:Destroy()
+		Ui.close(panel)
 	end
 	clearHologram()
 	stopOrbit()

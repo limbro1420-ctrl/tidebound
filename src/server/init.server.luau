@@ -30,6 +30,16 @@ local function try(step: string, fn: () -> ())
 	end
 end
 
+-- The Baseplate template's floor and spawn pad sit in the middle of the ocean: remove them.
+try("CleanTemplate", function()
+	for _, name in { "Baseplate", "SpawnLocation" } do
+		local item = workspace:FindFirstChild(name)
+		if item and item:IsA("BasePart") and item.Parent == workspace then
+			item:Destroy()
+		end
+	end
+end)
+
 -- Islands are normally saved in the place. Build them if this place has none (fresh test place).
 try("BuildIslands", function()
 	local Places = require(ReplicatedStorage:WaitForChild("Shared").Config.Places)

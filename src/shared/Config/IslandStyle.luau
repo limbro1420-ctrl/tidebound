@@ -283,6 +283,34 @@ function IslandStyle.applyLighting()
 		created.Parent = Lighting
 		grade = created
 	end
+	-- Glow on neon (lanterns, crystals, effects), sun rays and drifting clouds.
+	local bloom = Lighting:FindFirstChild("IslandBloom") :: BloomEffect?
+	if not bloom then
+		local created = Instance.new("BloomEffect")
+		created.Name = "IslandBloom"
+		created.Parent = Lighting
+		bloom = created
+	end
+	local b = bloom :: BloomEffect
+	b.Intensity = 0.6
+	b.Size = 28
+	b.Threshold = 1.6
+	if not Lighting:FindFirstChild("IslandSunRays") then
+		local rays = Instance.new("SunRaysEffect")
+		rays.Name = "IslandSunRays"
+		rays.Intensity = 0.06
+		rays.Spread = 0.6
+		rays.Parent = Lighting
+	end
+	local terrain = workspace:FindFirstChildOfClass("Terrain")
+	if terrain and not terrain:FindFirstChildOfClass("Clouds") then
+		local clouds = Instance.new("Clouds")
+		clouds.Cover = 0.55
+		clouds.Density = 0.6
+		clouds.Color = rgb(255, 255, 255)
+		clouds.Parent = terrain
+	end
+
 	local cc = grade :: ColorCorrectionEffect
 	cc.Saturation = 0.15
 	cc.Contrast = 0.06

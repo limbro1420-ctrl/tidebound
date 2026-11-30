@@ -215,6 +215,27 @@ local function buildGround(ctx: Ctx)
 		count = 16,
 		colors = { p.beach },
 	})
+	-- Surf foam: a white fringe peeking out just around the beach (clients make it pulse).
+	local before: { [Instance]: boolean } = {}
+	for _, child in g:GetChildren() do
+		before[child] = true
+	end
+	layer(ctx, g, {
+		top = ctx.water + 0.3,
+		height = 0.4,
+		ring = 0.745,
+		lobe = 0.585,
+		core = 1.3,
+		count = 16,
+		colors = { Color3.fromRGB(245, 250, 255) },
+		partOpts = { decor = true, transparency = 0.35, shadow = false },
+	})
+	for _, child in g:GetChildren() do
+		if child:IsA("BasePart") and not before[child] then
+			child.Name = "Foam"
+			CollectionService:AddTag(child, "Foam")
+		end
+	end
 	layer(ctx, g, {
 		top = ctx.ground,
 		height = 10,
@@ -236,6 +257,13 @@ local function buildGround(ctx: Ctx)
 			pick(ctx, p.grass),
 			{ collide = false, shadow = false }
 		)
+		-- A few flowers on each patch.
+		local petals = { Color3.fromRGB(255, 120, 140), Color3.fromRGB(255, 220, 90), Color3.fromRGB(240, 240, 255), Color3.fromRGB(170, 130, 255) }
+		for _ = 1, ctx.rng:NextInteger(2, 6) do
+			local at = pos + Vector3.new(rand(ctx, -s / 3, s / 3), 0.5, rand(ctx, -s / 3, s / 3))
+			block(g, Vector3.new(0.25, 1, 0.25), CFrame.new(at), Color3.fromRGB(70, 140, 60), { decor = true, shadow = false })
+			block(g, Vector3.new(0.8, 0.3, 0.8), CFrame.new(at + Vector3.new(0, 0.55, 0)) * CFrame.Angles(0, rand(ctx, 0, TAU), 0), petals[ctx.rng:NextInteger(1, #petals)], { decor = true, shadow = false })
+		end
 	end
 end
 
@@ -409,7 +437,30 @@ local function house(ctx: Ctx, parent: Instance, pos: Vector3, facing: Vector3)
 	local windows = if w > 15 then 2 else 1
 	for i = 1, windows do
 		local x = if windows == 1 then w * 0.3 else (if i == 1 then -w * 0.3 else w * 0.3)
-		block(model, Vector3.new(2.4, 2.4, 0.3), body * CFrame.new(x, h * 0.15, front), p.trim, { decor = true, shadow = false })
+		local window = block(model, Vector3.new(2.4, 2.4, 0.3), body * CFrame.new(x, h * 0.15, front), p.trim, { decor = true, shadow = false })
+		window.Name = "Window"
+		CollectionService:AddTag(window, "NightLight") -- glows warm at night (AmbientController)
+	end
+	-- Chimney with a curl of smoke on gabled houses.
+	if ctx.biome.houseStyle == "gable" and ctx.rng:NextNumber() < 0.5 then
+		local chimney = block(model, Vector3.new(1.8, 5, 1.8), body * CFrame.new(w * 0.3, h / 2 + 3, d * 0.15), pick(ctx, p.rock))
+		local smoke = Instance.new("ParticleEmitter")
+		smoke.Rate = 1.5
+		smoke.Lifetime = NumberRange.new(3, 5)
+		smoke.Speed = NumberRange.new(2, 4)
+		smoke.SpreadAngle = Vector2.new(10, 10)
+		smoke.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.8), NumberSequenceKeypoint.new(1, 3) })
+		smoke.Transparency = NumberSequence.new(0.5, 1)
+		smoke.Color = ColorSequence.new(Color3.fromRGB(220, 220, 220))
+		smoke.EmissionDirection = Enum.NormalId.Top
+		smoke.Parent = chimney
+	end
+	-- A short picket fence on some front yards.
+	if ctx.rng:NextNumber() < 0.35 then
+		for i = -2, 2 do
+			block(model, Vector3.new(0.4, 2.2, 0.4), base * CFrame.new(i * 2.4, 1.1, -d / 2 - 6), p.post, { decor = true })
+		end
+		block(model, Vector3.new(10, 0.3, 0.3), base * CFrame.new(0, 1.6, -d / 2 - 6), p.post, { decor = true })
 	end
 	if ctx.rng:NextNumber() < 0.45 then
 		block(
@@ -513,6 +564,32 @@ local function buildDock(ctx: Ctx): Vector3
 		CollectionService:AddTag(post, "ShipDock")
 	end
 
+	-- The island's name on a signpost where the pier meets the beach.
+	do
+		local at = polar(ctx, ctx.radius * 0.82, ctx.dockAngle + 0.12, ctx.ground)
+		local cf = CFrame.lookAt(at, at + dir)
+		for _, x in { -3.5, 3.5 } do
+			block(f, Vector3.new(0.6, 7, 0.6), cf * CFrame.new(x, 3.5, 0), ctx.palette.post)
+		end
+		local board = block(f, Vector3.new(8.5, 2.6, 0.4), cf * CFrame.new(0, 6, 0), pick(ctx, ctx.palette.plank))
+		board.Name = "IslandSign"
+		for _, face in { Enum.NormalId.Front, Enum.NormalId.Back } do
+			local gui = Instance.new("SurfaceGui")
+			gui.Face = face
+			gui.CanvasSize = Vector2.new(340, 104)
+			gui.Parent = board
+			local label = Instance.new("TextLabel")
+			label.BackgroundTransparency = 1
+			label.Size = UDim2.fromScale(0.94, 0.9)
+			label.Position = UDim2.fromScale(0.03, 0.05)
+			label.TextScaled = true
+			label.Font = Enum.Font.Fantasy
+			label.TextColor3 = Color3.fromRGB(250, 235, 200)
+			label.Text = ctx.spec.name
+			label.Parent = gui
+		end
+	end
+
 	-- The Shipwright's yard on the shore beside the pier, with a preview berth over the water.
 	if not ctx.spec.altitude then
 		local yard = polar(ctx, ctx.radius * 0.76, ctx.dockAngle + 0.22, ctx.ground)
@@ -564,6 +641,21 @@ local function buildPath(ctx: Ctx, from: Vector3, to: Vector3)
 			shade(ctx, ctx.palette.path),
 			{ collide = false, shadow = false }
 		)
+		-- Lantern posts every other step, alternating sides; they light up at night.
+		if i % 2 == 1 then
+			local side = if i % 4 == 1 then 7 else -7
+			local cf = CFrame.lookAt(pos, Vector3.new(b.X, pos.Y, b.Z)) * CFrame.new(side, 0, 0)
+			block(f, Vector3.new(0.6, 6, 0.6), cf * CFrame.new(0, 3, 0), ctx.palette.post)
+			local lamp = block(f, Vector3.new(1.2, 1.4, 1.2), cf * CFrame.new(0, 6.4, 0), Color3.fromRGB(120, 100, 70), { decor = true, shadow = false })
+			lamp.Name = "Lamp"
+			local light = Instance.new("PointLight")
+			light.Color = Color3.fromRGB(255, 200, 120)
+			light.Range = 16
+			light.Brightness = 1.5
+			light.Enabled = false
+			light.Parent = lamp
+			CollectionService:AddTag(lamp, "NightLight")
+		end
 	end
 end
 
@@ -1122,6 +1214,7 @@ function IslandBuilder.build(spec: Spec): Model
 	model:SetAttribute("IslandSeed", spec.seed)
 	model:SetAttribute("Biome", spec.biome)
 	model:SetAttribute("Radius", spec.radius * 1.15)
+	model:SetAttribute("Sea", spec.sea or "")
 	model:SetAttribute("EclipseOnly", spec.eclipseOnly == true)
 
 	local water = (spec.waterLevel or 0) + (spec.altitude or 0)

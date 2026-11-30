@@ -28,7 +28,7 @@ local SLOT_TITLES = {
 local function close()
 	local panel = Ui.root():FindFirstChild("Destiny")
 	if panel then
-		panel:Destroy()
+		Ui.close(panel)
 	end
 end
 
@@ -37,6 +37,7 @@ local function showIntro()
 	Ui.label(panel, "The Reading of the Tides", UDim2.fromScale(0.9, 0.22), UDim2.fromScale(0.05, 0.08), Color3.fromRGB(236, 200, 120))
 	Ui.label(panel, "Five cards decide where your story begins.", UDim2.fromScale(0.9, 0.14), UDim2.fromScale(0.05, 0.36))
 	Ui.button(panel, "Read the Tides", UDim2.fromScale(0.5, 0.2), UDim2.fromScale(0.25, 0.66), function()
+		require(script.Parent.CutsceneController).destinyReading(3.5)
 		remote:FireServer("Roll")
 	end)
 end

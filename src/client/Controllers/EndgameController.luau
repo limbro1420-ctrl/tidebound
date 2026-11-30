@@ -222,7 +222,7 @@ render = function()
 		end
 	end
 	btn(panel, "Close", 0.02, 0.92, 0.2, function()
-		panel:Destroy()
+		Ui.close(panel)
 	end)
 	renderTab(panel)
 end
@@ -254,15 +254,15 @@ function EndgameController.start()
 			Ui.label(panel, `{payload.from} offers to mentor you`, UDim2.fromScale(0.9, 0.35), UDim2.fromScale(0.05, 0.08), GOLD)
 			Ui.button(panel, "Accept", UDim2.fromScale(0.4, 0.3), UDim2.fromScale(0.06, 0.58), function()
 				retention:FireServer("AcceptMentor")
-				panel:Destroy()
+				Ui.close(panel)
 			end)
 			Ui.button(panel, "No thanks", UDim2.fromScale(0.4, 0.3), UDim2.fromScale(0.54, 0.58), function()
-				panel:Destroy()
+				Ui.close(panel)
 			end)
 		elseif action == "NewTide" then
 			local open = Ui.root():FindFirstChild("Journal")
 			if open then
-				open:Destroy()
+				Ui.close(open)
 			end
 			Ui.banner("A New Tide begins. Read the Tides again (Destiny button).", GOLD, 8)
 		end
@@ -280,7 +280,7 @@ function EndgameController.start()
 	local function toggle()
 		local open = Ui.root():FindFirstChild("Journal")
 		if open then
-			open:Destroy()
+			Ui.close(open)
 		else
 			endgame:FireServer("State")
 			retention:FireServer("State")

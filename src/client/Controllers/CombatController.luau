@@ -142,6 +142,9 @@ local function cast(slot: any)
 	end
 	local aim = aimPoint() or root.Position
 	remote:FireServer("Cast", { slot = slot, aim = aim })
+	if slot == "ult" or slot == "ult2" then
+		require(script.Parent.CutsceneController).ultimatePunch()
+	end
 
 	-- Predicted effect: the server's version goes to everyone else.
 	local reach = ability.range or ability.radius or 20
@@ -249,16 +252,16 @@ local function updateHud()
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	if humanoid then
-		bars.Health.Size = UDim2.fromScale(math.clamp(humanoid.Health / math.max(humanoid.MaxHealth, 1), 0, 1), 1)
+		Ui.tweenBar(bars.Health, humanoid.Health / math.max(humanoid.MaxHealth, 1))
 		barText.Health.Text = `{math.floor(humanoid.Health)} / {math.floor(humanoid.MaxHealth)}`
 	end
 	local maxEnergy = profile.maxEnergy or 100
 	local e = player:GetAttribute("Energy") or 0
-	bars.Energy.Size = UDim2.fromScale(math.clamp(e / maxEnergy, 0, 1), 1)
+	Ui.tweenBar(bars.Energy, e / maxEnergy)
 	barText.Energy.Text = `Energy {e}`
 	local xp = player:GetAttribute("Xp") or 0
 	local need = player:GetAttribute("XpToNext") or 1
-	bars.Xp.Size = UDim2.fromScale(math.clamp(xp / math.max(need, 1), 0, 1), 1)
+	Ui.tweenBar(bars.Xp, xp / math.max(need, 1))
 	barText.Xp.Text = `Lv {player:GetAttribute("Level") or 1}   ·   {player:GetAttribute("Gold") or 0} gold`
 
 	local now = os.clock()
@@ -324,7 +327,7 @@ local function showMastery()
 		end)
 	end
 	Ui.button(panel, "Close", UDim2.fromScale(0.15, 0.06), UDim2.fromScale(0.82, 0.9), function()
-		panel:Destroy()
+		Ui.close(panel)
 	end)
 end
 
@@ -440,7 +443,7 @@ function CombatController.start()
 		elseif input.KeyCode == Enum.KeyCode.K then
 			local open = Ui.root():FindFirstChild("Mastery")
 			if open then
-				open:Destroy()
+				Ui.close(open)
 			else
 				showMastery()
 			end

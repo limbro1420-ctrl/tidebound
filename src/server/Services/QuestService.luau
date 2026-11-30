@@ -29,6 +29,7 @@ local DataService = require(script.Parent.DataService)
 local ProgressionService = require(script.Parent.ProgressionService)
 local EnemyService = require(script.Parent.EnemyService)
 local AnnounceService = require(script.Parent.AnnounceService)
+local NpcStyle = require(script.Parent.Parent.World.NpcStyle)
 
 export type Quest = {
 	id: string,
@@ -242,6 +243,7 @@ local function spawnNpc(spot: Instance)
 	desc.RightLegColor = desc.LeftLegColor
 	local model = Players:CreateHumanoidModelFromDescription(desc, Enum.HumanoidRigType.R15)
 	model.Name = name
+	NpcStyle.dress(model, "villager", nil, info.seed * 100 + index)
 	local humanoid = model:FindFirstChildOfClass("Humanoid") :: Humanoid
 	humanoid.DisplayName = if isKey then `{name}  ★` else name
 	humanoid.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOff
@@ -249,6 +251,30 @@ local function spawnNpc(spot: Instance)
 	root.Anchored = true
 	model:PivotTo(CFrame.new(spot.Position + Vector3.new(0, 3, 0)) * CFrame.Angles(0, rng:NextNumber(0, math.pi * 2), 0))
 	model.Parent = spot.Parent
+	NpcStyle.animate(humanoid)
+
+	-- A bobbing golden "!" over the island's key NPC.
+	if isKey then
+		local head = model:FindFirstChild("Head")
+		if head then
+			local marker = Instance.new("BillboardGui")
+			marker.Name = "QuestMarker" -- clients bob it (AmbientController)
+			marker.Size = UDim2.fromOffset(40, 50)
+			marker.StudsOffset = Vector3.new(0, 3, 0)
+			marker.Parent = head
+			local mark = Instance.new("TextLabel")
+			mark.BackgroundTransparency = 1
+			mark.Size = UDim2.fromScale(1, 1)
+			mark.Text = "!"
+			mark.TextScaled = true
+			mark.Font = Enum.Font.GothamBlack
+			mark.TextColor3 = Color3.fromRGB(255, 210, 90)
+			mark.Parent = marker
+			local stroke = Instance.new("UIStroke")
+			stroke.Thickness = 2
+			stroke.Parent = mark
+		end
+	end
 
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.ActionText = "Talk"

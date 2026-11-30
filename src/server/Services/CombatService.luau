@@ -561,7 +561,7 @@ function CombatService.dealDamage(attacker: Humanoid?, target: Humanoid, base: n
 	end
 	local tRoot = rootOf(target)
 	if tRoot and source ~= "burn" then
-		FxService.play(`{element or "physical"}_Hit`, { from = tRoot.Position })
+		FxService.play(`{element or "physical"}_Hit`, { from = tRoot.Position, amount = amount, crit = amount >= target.MaxHealth * 0.15 })
 	end
 	damagedEvent:Fire(target, attacker, amount, source)
 	return amount

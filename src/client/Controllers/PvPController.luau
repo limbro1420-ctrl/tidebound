@@ -60,7 +60,7 @@ local function showLedger(payload: { [string]: any })
 		l.TextXAlignment = Enum.TextXAlignment.Left
 	end
 	Ui.button(panel, "Close", UDim2.fromScale(0.3, 0.06), UDim2.fromScale(0.35, 0.92), function()
-		panel:Destroy()
+		Ui.close(panel)
 	end)
 end
 
@@ -101,7 +101,7 @@ local function showCrucible()
 		end)
 	end
 	Ui.button(panel, "Close", UDim2.fromScale(0.25, 0.055), UDim2.fromScale(0.375, 0.93), function()
-		panel:Destroy()
+		Ui.close(panel)
 	end)
 end
 
@@ -169,14 +169,14 @@ function PvPController.start()
 		if input.KeyCode == Enum.KeyCode.B then
 			local open = Ui.root():FindFirstChild("Ledger")
 			if open then
-				open:Destroy()
+				Ui.close(open)
 			else
 				pvpRemote:FireServer("Ledger")
 			end
 		elseif input.KeyCode == Enum.KeyCode.P then
 			local open = Ui.root():FindFirstChild("Crucible")
 			if open then
-				open:Destroy()
+				Ui.close(open)
 			else
 				crucible:FireServer("State")
 				showCrucible()

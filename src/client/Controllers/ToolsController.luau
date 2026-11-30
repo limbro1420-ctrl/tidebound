@@ -46,7 +46,7 @@ local function settings()
 	for i, tier in { "Auto", "Low", "Medium", "High", "Ultra" } do
 		btn(panel, tier, 0.05 + (i - 1) * 0.18, 0.15, 0.17, function()
 			Fx.setTier(if tier == "Auto" then nil else tier)
-			panel:Destroy()
+			Ui.close(panel)
 			settings()
 		end)
 	end
@@ -67,7 +67,7 @@ local function settings()
 		end
 	end
 	btn(panel, "Close", 0.35, 0.9, 0.3, function()
-		panel:Destroy()
+		Ui.close(panel)
 	end)
 end
 
@@ -167,7 +167,7 @@ local function adminPanel()
 		end
 	end
 	btn(panel, "Close", 0.8, 0.93, 0.18, function()
-		panel:Destroy()
+		Ui.close(panel)
 	end)
 end
 
@@ -192,7 +192,7 @@ function ToolsController.start()
 	Ui.button(Ui.root(), "⚙", UDim2.fromOffset(36, 30), UDim2.new(1, -140, 1, -46), function()
 		local open = Ui.root():FindFirstChild("Settings")
 		if open then
-			open:Destroy()
+			Ui.close(open)
 		else
 			settings()
 		end
@@ -202,7 +202,7 @@ function ToolsController.start()
 		if not processed and input.KeyCode == Enum.KeyCode.F8 and player:GetAttribute("IsAdmin") then
 			local open = Ui.root():FindFirstChild("Admin")
 			if open then
-				open:Destroy()
+				Ui.close(open)
 			else
 				admin:FireServer("State")
 				adminPanel()
