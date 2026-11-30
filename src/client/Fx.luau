@@ -419,7 +419,8 @@ local STANDARD = {
 -- kind: the ability kind behind an ultimate's custom fx name, so both play.
 function Fx.play(name: string, params: Params, kind: string?)
 	local element, suffix = string.match(name, "^(%w+)_(%w+)$")
-	local color = Abilities.ElementColors[element or ""] or Color3.new(1, 1, 1)
+	local tint = (params :: any).tint
+	local color = if typeof(tint) == "Color3" then tint else Abilities.ElementColors[element or ""] or Color3.new(1, 1, 1)
 	local camera = workspace.CurrentCamera
 	local far = camera and (camera.CFrame.Position - params.from).Magnitude > 250
 	local simple = tier == "Low" or far == true

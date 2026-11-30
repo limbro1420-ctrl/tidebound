@@ -208,6 +208,11 @@ local function fire(player: Player, aim: Vector3)
 		if element ~= "fire" and element ~= "ice" then
 			damage *= 1.2
 		end
+		-- Alchemist's elemental ammo: one per shot, +20%.
+		if (data.items.elemental_ammo or 0) > 0 then
+			data.items.elemental_ammo -= 1
+			damage *= 1.2
+		end
 	end
 
 	FxService.play(`{element or "physical"}_Projectile`, { from = origin, to = origin + dir * distance, speed = speed, width = 1.6 })

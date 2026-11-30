@@ -38,6 +38,11 @@ local order = {
 	"PvPService",
 	"MatchService",
 	"CrucibleService",
+	"EconomyService",
+	"TradeService",
+	"MarketService",
+	"ProfessionService",
+	"MonetizationService",
 }
 
 local loaded = {}

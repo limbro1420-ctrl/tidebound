@@ -1017,6 +1017,30 @@ local function buildGameplay(ctx: Ctx, townCenter: Vector3)
 		end
 	end
 
+	-- Common gathering nodes on every island: ore, herbs, timber and palm fibre.
+	if not spec.noSpawn then
+		local commons = {
+			{ material = "ore", item = "iron_ore", name = "Iron ore", size = Vector3.new(3, 2.4, 3), color = Color3.fromRGB(110, 100, 96) },
+			{ material = "herb", item = "sea_herb", name = "Sea herb", size = Vector3.new(2.4, 1.6, 2.4), color = Color3.fromRGB(90, 190, 120) },
+			{ material = "timber", item = "timber", name = "Timber", size = Vector3.new(5, 1.4, 1.4), color = Color3.fromRGB(120, 86, 58) },
+			{ material = "fibre", item = "palm_fibre", name = "Palm fibre", size = Vector3.new(2, 2, 2), color = Color3.fromRGB(190, 170, 110) },
+		}
+		for _, common in commons do
+			for _ = 1, 3 do
+				local pos = findSpot(ctx, ctx.center, ctx.radius * 0.25, ctx.radius * 0.85)
+				if pos then
+					local node = block(f, common.size, CFrame.new(pos + Vector3.new(0, common.size.Y / 2, 0)) * CFrame.Angles(0, ctx.rng:NextNumber(0, TAU), 0), common.color)
+					node.Name = "GatherNode"
+					node:SetAttribute("Resource", common.item)
+					node:SetAttribute("ResourceName", common.name)
+					node:SetAttribute("Material", common.material)
+					CollectionService:AddTag(node, "GatherNode")
+					occupy(ctx, pos, 3)
+				end
+			end
+		end
+	end
+
 	-- Gathering nodes for the island's unique resource: glowing crystal clusters.
 	if info.resource then
 		for _ = 1, 5 do

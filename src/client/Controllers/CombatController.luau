@@ -147,7 +147,8 @@ local function cast(slot: any)
 		width = ability.width,
 		duration = ability.duration,
 		speed = ability.speed,
-	}, ability.kind)
+		tint = player:GetAttribute("VfxTint"),
+	} :: any, ability.kind)
 	readyAt[ability.id] = os.clock() + ability.cooldown -- refined by the server's "Cooldown"
 end
 

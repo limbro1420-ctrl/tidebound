@@ -280,6 +280,10 @@ local function attachPrompt(fruit: LiveFruit, core: BasePart)
 	end)
 end
 
+function FruitSpawnService.refreshInventory(player: Player)
+	sendInventory(player)
+end
+
 -- Cancels every claim channel this player has open. Combat calls this on hit;
 -- any health loss already does it (see watchDamage).
 function FruitSpawnService.interrupt(player: Player)

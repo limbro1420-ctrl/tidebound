@@ -926,6 +926,7 @@ executeAbility = function(caster: Humanoid, ability: Ability, aim: Vector3, stre
 		duration = ability.duration,
 		speed = ability.speed,
 		hostile = player == nil,
+		tint = if player then player:GetAttribute("VfxTint") else nil, -- cosmetic VFX tints
 	}, ability.kind, player)
 end
 

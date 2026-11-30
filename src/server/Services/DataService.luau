@@ -65,6 +65,13 @@ export type PlayerData = {
 		wins: number,
 		losses: number,
 	},
+	doubloons: number,
+	purchases: { string }, -- processed receipt ids (last 50)
+	equipped: { [string]: string }, -- cosmetic slot -> cosmetic id
+	professions: { chosen: { string }, levels: { [string]: { level: number, xp: number } }, respecAt: number },
+	tidePass: { season: number, xp: number, premium: boolean, claimed: { [string]: boolean } },
+	meal: { id: string, untilTime: number }?,
+	marketIds: { string }, -- this player's open Bazaar listings, orders and auctions
 }
 
 local SCHEMA = 2
@@ -123,6 +130,13 @@ local TEMPLATE: PlayerData = {
 		wins = 0,
 		losses = 0,
 	},
+	doubloons = 0,
+	purchases = {},
+	equipped = {},
+	professions = { chosen = {}, levels = {}, respecAt = 0 },
+	tidePass = { season = 0, xp = 0, premium = false, claimed = {} },
+	meal = nil,
+	marketIds = {},
 }
 
 local DataService = {}
@@ -203,6 +217,14 @@ function DataService.waitFor(player: Player): PlayerData?
 		task.wait(0.1)
 	end
 	return nil
+end
+
+-- Forces a save now (after purchases).
+function DataService.save(player: Player)
+	local profile = profiles[player]
+	if profile and typeof(profile.Save) == "function" then
+		pcall(profile.Save, profile)
+	end
 end
 
 function DataService.init()

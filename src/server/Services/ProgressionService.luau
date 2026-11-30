@@ -77,7 +77,11 @@ function ProgressionService.addXp(player: Player, amount: number)
 	publish(player, data)
 end
 
-function ProgressionService.addGold(player: Player, amount: number): boolean
+local goldChanged = Instance.new("BindableEvent")
+ProgressionService.GoldChanged = goldChanged.Event -- (player, delta, balance)
+
+-- raw = true skips the gold hooks (refunds and escrow returns aren't new earnings).
+function ProgressionService.addGold(player: Player, amount: number, raw: boolean?): boolean
 	local data = DataService.get(player)
 	if not data then
 		return false
@@ -85,7 +89,7 @@ function ProgressionService.addGold(player: Player, amount: number): boolean
 	if amount < 0 and data.gold < -amount then
 		return false
 	end
-	if amount > 0 then
+	if amount > 0 and not raw then
 		for _, hook in goldHooks do
 			local ok, kept = pcall(hook, player, amount)
 			if ok and type(kept) == "number" then
@@ -95,6 +99,9 @@ function ProgressionService.addGold(player: Player, amount: number): boolean
 	end
 	data.gold += math.floor(amount)
 	publish(player, data)
+	if amount ~= 0 then
+		goldChanged:Fire(player, math.floor(amount), data.gold)
+	end
 	return true
 end
 

@@ -184,6 +184,10 @@ function VagrantService.spawn(): Model?
 	return model
 end
 
+function VagrantService.current(): Model?
+	return current
+end
+
 function VagrantService.despawn()
 	local model = current
 	current = nil
