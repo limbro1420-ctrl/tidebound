@@ -67,20 +67,16 @@ local function stopOrbit()
 		orbit:Disconnect()
 		orbit = nil
 	end
-	local camera = workspace.CurrentCamera
-	if camera then
-		camera.CameraType = Enum.CameraType.Custom
-	end
+	Ui.releaseCamera("shipwright")
 end
 
 local function startOrbit()
 	stopOrbit()
 	local camera = workspace.CurrentCamera
 	local at = state.preview
-	if not camera or typeof(at) ~= "CFrame" then
+	if not camera or typeof(at) ~= "CFrame" or not Ui.claimCamera("shipwright") then
 		return
 	end
-	camera.CameraType = Enum.CameraType.Scriptable
 	local angle = 0
 	orbit = RunService.RenderStepped:Connect(function(dt)
 		angle += dt * 0.25

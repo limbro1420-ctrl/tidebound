@@ -36,8 +36,8 @@ local function showErrors()
 		box.ClearTextOnFocus = false
 		box.TextEditable = false -- click, Ctrl+A, Ctrl+C to copy
 		box.MultiLine = true
-		box.ZIndex = 200
-		box.Parent = Ui.root()
+		box.ZIndex = 10
+		box.Parent = Ui.system() -- above everything, and never hidden by cutscenes
 		errorBox = box
 		local close = Instance.new("TextButton")
 		close.Size = UDim2.fromOffset(28, 28)

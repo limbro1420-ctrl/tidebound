@@ -1,12 +1,21 @@
 --!strict
 --[[
-	Cutscenes: letterbox bars, title cards and scripted camera moves. Any key, click or tap skips.
-	  Opening flyover   once per session: a sweep across this sea's islands, then the title
-	  Island arrival    a title card whenever you set foot on a new island
-	  Boss intro        the camera swings to a boss's face with its name card
-	  Mythical spawn    a pan to the sky-splitting beam of a nearby Mythical fruit
-	  Destiny reading   an orbit around you while the tides are read
-	  Ultimate          a short camera punch when you fire your ultimate
+	Cutscenes: letterbox bars, title cards, subtitles and scripted camera moves.
+
+	Rendering rules (these fix the old overlay bugs at the source):
+	  * Everything cinematic draws on its own ScreenGui layer (Ui.overlay), above gameplay UI.
+	  * While a cutscene plays, the gameplay UI is hidden through Ui.setHidden("cutscene"),
+	    so HUD bars, buttons, banners and the tracker can't cover the shot. Banners wait.
+	  * The camera is claimed through Ui.claimCamera; a cutscene never starts while the
+	    Shipwright orbit or photo mode owns it, and the camera is always handed back cleanly.
+	  * Letterbox bars are reference-counted, so a short ultimate punch can't close the bars
+	    in the middle of a longer scene.
+	  * One title card at a time: a new card replaces the old one instead of stacking on it.
+	  * Cuts in and out of a scene dip through black, so the camera never visibly snaps.
+
+	Scenes: opening flyover, island arrival cards, boss intros with a spoken line, the
+	Mythical fruit pan, the Destiny reading orbit, and the ultimate camera punch.
+	Any key, click or tap skips.
 ]]
 
 local Players = game:GetService("Players")
@@ -23,7 +32,7 @@ local CutsceneController = {}
 local player = Players.LocalPlayer :: Player
 local playing = false
 local skipRequested = false
-local bars: { Frame } = {}
+local quietUntil = 0 -- no arrival cards right after a scene
 
 local SEA_NAMES = {
 	VerdantReach = "Verdant Reach",
@@ -32,73 +41,166 @@ local SEA_NAMES = {
 	TheFracture = "The Fracture",
 }
 
-----------------------------------------------------------------------------
--- pieces
+local BOSS_LINES = {
+	"You sail into my waters uninvited.",
+	"This island answers to me.",
+	"Another fool chasing relics.",
+	"The tide turns against you today.",
+	"Turn back, or sink with the rest.",
+}
 
-local function letterbox(on: boolean)
-	if #bars == 0 then
-		for i, y in { 0, 1 } do
-			local bar = Instance.new("Frame")
-			bar.Name = "Letterbox"
-			bar.AnchorPoint = Vector2.new(0, y)
-			bar.Position = UDim2.fromScale(0, y)
-			bar.Size = UDim2.fromScale(1, 0)
-			bar.BackgroundColor3 = Color3.new(0, 0, 0)
-			bar.BorderSizePixel = 0
-			bar.ZIndex = 150
-			bar.Parent = Ui.root()
-			bars[i] = bar
-		end
+----------------------------------------------------------------------------
+-- layer pieces (all on the cinematic overlay)
+
+local barCount = 0
+local bars: { Frame } = {}
+
+local function ensureBars()
+	if #bars > 0 then
+		return
 	end
-	for _, bar in bars do
-		Ui.tween(bar, 0.5, { Size = UDim2.fromScale(1, if on then 0.12 else 0) }, Enum.EasingStyle.Quad)
+	for i, y in { 0, 1 } do
+		local bar = Instance.new("Frame")
+		bar.Name = "Letterbox"
+		bar.AnchorPoint = Vector2.new(0, y)
+		bar.Position = UDim2.fromScale(0, y)
+		bar.Size = UDim2.fromScale(1, 0)
+		bar.BackgroundColor3 = Color3.new(0, 0, 0)
+		bar.BorderSizePixel = 0
+		bar.ZIndex = 10
+		bar.Parent = Ui.overlay()
+		bars[i] = bar
 	end
 end
 
--- A big centred title with a thin gold rule, fading in and out.
+local function letterbox(on: boolean)
+	ensureBars()
+	barCount = math.max(0, barCount + (if on then 1 else -1))
+	local open = barCount > 0
+	for _, bar in bars do
+		Ui.tween(bar, 0.45, { Size = UDim2.fromScale(1, if open then 0.11 else 0) }, Enum.EasingStyle.Quad)
+	end
+end
+
+local fader: Frame? = nil
+local function fade(toBlack: boolean, seconds: number)
+	if not fader then
+		local f = Instance.new("Frame")
+		f.Name = "Fade"
+		f.Size = UDim2.fromScale(1, 1)
+		f.BackgroundColor3 = Color3.new(0, 0, 0)
+		f.BackgroundTransparency = 1
+		f.BorderSizePixel = 0
+		f.ZIndex = 30
+		f.Parent = Ui.overlay()
+		fader = f
+	end
+	local t = Ui.tween(fader :: Frame, seconds, { BackgroundTransparency = if toBlack then 0 else 1 }, Enum.EasingStyle.Sine)
+	t.Completed:Wait()
+end
+
+local currentCard: Frame? = nil
+local cardToken = 0
+
+-- A big title with a thin gold rule. Replaces any card already showing.
 function CutsceneController.titleCard(title: string, subtitle: string?, seconds: number?)
+	cardToken += 1
+	local token = cardToken
+	if currentCard then
+		local old = currentCard
+		for _, d in old:GetDescendants() do
+			if d:IsA("TextLabel") then
+				Ui.tween(d, 0.25, { TextTransparency = 1 })
+			end
+		end
+		task.delay(0.26, function()
+			old:Destroy()
+		end)
+	end
 	local holder = Instance.new("Frame")
 	holder.Name = "TitleCard"
 	holder.AnchorPoint = Vector2.new(0.5, 0.5)
 	holder.Position = UDim2.fromScale(0.5, 0.3)
-	holder.Size = UDim2.fromScale(0.6, 0.18)
+	holder.Size = UDim2.fromScale(0.6, 0.16)
 	holder.BackgroundTransparency = 1
-	holder.ZIndex = 160
-	holder.Parent = Ui.root()
+	holder.ZIndex = 20
+	holder.Parent = Ui.overlay()
+	currentCard = holder
 	local main = Ui.label(holder, title, UDim2.fromScale(1, 0.55), UDim2.new(), Color3.fromRGB(255, 240, 210))
 	main.Font = Enum.Font.Fantasy
-	main.ZIndex = 161
+	main.ZIndex = 21
 	local rule = Instance.new("Frame")
 	rule.AnchorPoint = Vector2.new(0.5, 0)
 	rule.Position = UDim2.fromScale(0.5, 0.6)
 	rule.Size = UDim2.fromScale(0, 0.025)
-	rule.BackgroundColor3 = Color3.fromRGB(236, 200, 120)
+	rule.BackgroundColor3 = Ui.Theme.gold
 	rule.BorderSizePixel = 0
-	rule.ZIndex = 161
+	rule.ZIndex = 21
 	rule.Parent = holder
-	local sub = Ui.label(holder, subtitle or "", UDim2.fromScale(1, 0.3), UDim2.fromScale(0, 0.68), Color3.fromRGB(236, 200, 120))
+	local sub = Ui.label(holder, subtitle or "", UDim2.fromScale(1, 0.3), UDim2.fromScale(0, 0.68), Ui.Theme.gold)
 	sub.Font = Enum.Font.GothamMedium
-	sub.ZIndex = 161
+	sub.ZIndex = 21
 	for _, l in { main, sub } do
 		l.TextTransparency = 1
 		Ui.tween(l, 0.8, { TextTransparency = 0 })
 	end
 	local scale = Instance.new("UIScale")
-	scale.Scale = 1.15
+	scale.Scale = 1.12
 	scale.Parent = holder
 	Ui.tween(scale, 1.2, { Scale = 1 }, Enum.EasingStyle.Quint)
 	Ui.tween(rule, 0.9, { Size = UDim2.fromScale(0.5, 0.025) })
 	task.delay(seconds or 3, function()
+		if token ~= cardToken then
+			return -- replaced already
+		end
 		for _, l in { main, sub } do
 			Ui.tween(l, 0.6, { TextTransparency = 1 })
 		end
 		Ui.tween(rule, 0.6, { Size = UDim2.fromScale(0, 0.025) })
 		task.wait(0.65)
 		holder:Destroy()
+		if currentCard == holder then
+			currentCard = nil
+		end
 	end)
 end
 
--- Moves the camera through a list of shots; returns early if skipped.
+-- One subtitle line at a time, just above the bottom bar, with the speaker's name.
+local subtitleLabel: TextLabel? = nil
+local function subtitle(speaker: string?, line: string, seconds: number)
+	if not subtitleLabel then
+		local l = Ui.label(Ui.overlay(), "", UDim2.fromScale(0.7, 0.045), UDim2.fromScale(0.15, 0.8), Color3.new(1, 1, 1))
+		l.Name = "Subtitle"
+		l.Font = Enum.Font.GothamMedium
+		l.RichText = true
+		l.ZIndex = 25
+		subtitleLabel = l
+	end
+	local l = subtitleLabel :: TextLabel
+	l.Text = if speaker then `<font color="#ECC878"><b>{speaker}:</b></font> {line}` else line
+	l.TextTransparency = 1
+	Ui.tween(l, 0.3, { TextTransparency = 0 })
+	task.delay(seconds, function()
+		if l.Text ~= "" then
+			Ui.tween(l, 0.4, { TextTransparency = 1 })
+		end
+	end)
+end
+
+local skipHint: TextLabel? = nil
+local function showSkipHint(on: boolean)
+	if not skipHint then
+		local l = Ui.label(Ui.overlay(), "Any key to skip", UDim2.fromScale(0.16, 0.03), UDim2.fromScale(0.82, 0.935), Color3.fromRGB(200, 200, 210))
+		l.Font = Enum.Font.Gotham
+		l.ZIndex = 26
+		skipHint = l
+	end
+	Ui.tween(skipHint :: TextLabel, 0.4, { TextTransparency = if on then 0.3 else 1 })
+end
+
+----------------------------------------------------------------------------
+-- running a scene
+
 local function shots(list: { { cf: CFrame, time: number } })
 	local camera = workspace.CurrentCamera
 	if not camera then
@@ -118,34 +220,57 @@ local function shots(list: { { cf: CFrame, time: number } })
 	end
 end
 
--- Runs a cutscene: hands the camera over, letterboxes, restores everything after.
-local function run(body: () -> ())
-	if playing then
-		return
-	end
-	local camera = workspace.CurrentCamera
-	if not camera then
-		return
-	end
-	playing = true
-	skipRequested = false
-	local previousType = camera.CameraType
-	local previousFov = camera.FieldOfView
-	camera.CameraType = Enum.CameraType.Scriptable
-	letterbox(true)
-	local ok, err = pcall(body)
-	if not ok then
-		warn("[Cutscene]", err)
-	end
-	letterbox(false)
-	camera.CameraType = if previousType == Enum.CameraType.Scriptable then Enum.CameraType.Custom else previousType
-	camera.FieldOfView = previousFov
-	playing = false
-end
-
 local function rootPart(): BasePart?
 	local character = player.Character
 	return character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+end
+
+local function atHelm(): boolean
+	local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	return humanoid ~= nil and humanoid.SeatPart ~= nil and humanoid.SeatPart:IsA("VehicleSeat")
+end
+
+-- Hands the camera to the scene, hides gameplay UI, and restores everything afterwards.
+-- setup positions the first shot while the screen is black; body plays the scene.
+local function run(setup: (Camera) -> (), body: () -> ()): boolean
+	if playing or player:GetAttribute("MatchTeam") then
+		return false
+	end
+	if not Ui.claimCamera("cutscene") then
+		return false -- the Shipwright or photo mode has the camera
+	end
+	local camera = workspace.CurrentCamera :: Camera
+	playing = true
+	skipRequested = false
+	fade(true, 0.25)
+	Ui.setHidden("cutscene", true)
+	letterbox(true)
+	local ok, err = pcall(setup, camera)
+	if not ok then
+		warn("[Cutscene] setup:", err)
+	end
+	fade(false, 0.35)
+	showSkipHint(true)
+	ok, err = pcall(body)
+	if not ok then
+		warn("[Cutscene]", err)
+	end
+	showSkipHint(false)
+	fade(true, 0.25)
+	if subtitleLabel then
+		subtitleLabel.Text = ""
+	end
+	letterbox(false)
+	Ui.releaseCamera("cutscene")
+	Ui.setHidden("cutscene", false)
+	fade(false, 0.35)
+	playing = false
+	quietUntil = os.clock() + 4
+	return true
+end
+
+function CutsceneController.isPlaying(): boolean
+	return playing
 end
 
 ----------------------------------------------------------------------------
@@ -166,22 +291,22 @@ local function openingFlyover()
 	if #list == 0 then
 		return
 	end
-	run(function()
-		local plan: { { cf: CFrame, time: number } } = {}
+	local plan: { { cf: CFrame, time: number } } = {}
+	for i = 1, math.min(#list, 4) do
+		local island = list[i]
+		local center = island:GetPivot().Position
+		local radius = island:GetAttribute("Radius")
+		local r = if type(radius) == "number" then radius else 160
+		table.insert(plan, { cf = CFrame.lookAt(center + Vector3.new(r * 1.2, r * 0.45, r * 0.9), center + Vector3.new(0, 10, 0)), time = 3.2 })
+	end
+	local pos = root.Position
+	table.insert(plan, { cf = CFrame.lookAt(pos + Vector3.new(0, 12, 22), pos + Vector3.new(0, 3, 0)), time = 2.5 })
+	run(function(camera)
 		local first = list[1]:GetPivot().Position
-		local camera = workspace.CurrentCamera :: Camera
 		camera.CFrame = CFrame.lookAt(first + Vector3.new(-600, 260, 500), first)
-		for i = 1, math.min(#list, 4) do
-			local island = list[i]
-			local center = island:GetPivot().Position
-			local radius = island:GetAttribute("Radius")
-			local r = if type(radius) == "number" then radius else 160
-			table.insert(plan, { cf = CFrame.lookAt(center + Vector3.new(r * 1.2, r * 0.45, r * 0.9), center + Vector3.new(0, 10, 0)), time = 3.2 })
-		end
-		local pos = root.Position
-		table.insert(plan, { cf = CFrame.lookAt(pos + Vector3.new(0, 12, 22), pos + Vector3.new(0, 3, 0)), time = 2.5 })
-		task.delay(0.6, function()
-			if not skipRequested then
+	end, function()
+		task.delay(0.4, function()
+			if playing and not skipRequested then
 				CutsceneController.titleCard("TIDEBOUND", "Relics of the Shattered Sea", 4)
 			end
 		end)
@@ -192,18 +317,23 @@ end
 local function bossIntro(boss: Model, name: string, level: number)
 	local head = boss:FindFirstChild("Head") :: BasePart?
 	local root = rootPart()
-	if not head or not root then
+	if not head or not root or atHelm() then
 		return
 	end
-	run(function()
-		local camera = workspace.CurrentCamera :: Camera
-		local face = head.Position
-		local look = head.CFrame.LookVector
-		local size = boss:GetExtentsSize().Y
-		camera.CFrame = CFrame.lookAt(root.Position + Vector3.new(0, 8, 14), face)
-		CutsceneController.titleCard(string.upper(name), `Level {level}  ·  Boss`, 2.4)
+	local face = head.Position
+	local look = head.CFrame.LookVector
+	local size = math.max(boss:GetExtentsSize().Y, 6)
+	run(function(camera)
+		camera.CFrame = CFrame.lookAt(face + look * size * 1.6 + Vector3.new(0, size * 0.25, 0), face)
+	end, function()
+		CutsceneController.titleCard(string.upper(name), `Level {level}  ·  Boss`, 2.6)
+		task.delay(0.9, function()
+			if playing then
+				subtitle(name, BOSS_LINES[math.random(1, #BOSS_LINES)], 2)
+			end
+		end)
 		shots({
-			{ cf = CFrame.lookAt(face + look * size * 0.9 + Vector3.new(0, size * 0.1, 0), face), time = 1 },
+			{ cf = CFrame.lookAt(face + look * size * 0.9 + Vector3.new(0, size * 0.1, 0), face), time = 1.2 },
 			{ cf = CFrame.lookAt(face + look * size * 0.7 + Vector3.new(size * 0.3, -size * 0.1, 0), face), time = 1.6 },
 		})
 	end)
@@ -211,13 +341,13 @@ end
 
 local function mythicalPan(position: Vector3)
 	local root = rootPart()
-	if not root or (root.Position - position).Magnitude > 2500 then
+	if not root or (root.Position - position).Magnitude > 2500 or atHelm() then
 		return
 	end
-	run(function()
-		local camera = workspace.CurrentCamera :: Camera
-		local from = root.Position + Vector3.new(0, 20, 0)
+	local from = root.Position + Vector3.new(0, 20, 0)
+	run(function(camera)
 		camera.CFrame = CFrame.lookAt(from, position)
+	end, function()
 		CutsceneController.titleCard("A MYTHICAL RELIC FRUIT", "The sky splits open...", 3)
 		shots({
 			{ cf = CFrame.lookAt(from, position + Vector3.new(0, 300, 0)), time = 1.6 },
@@ -226,15 +356,19 @@ local function mythicalPan(position: Vector3)
 	end)
 end
 
--- Public: the Destiny reading orbits the player while the cards turn.
+-- The Destiny reading orbits the player. Returns once the scene is over, so the caller can
+-- reveal the cards after it instead of on top of it.
 function CutsceneController.destinyReading(seconds: number)
 	local root = rootPart()
 	if not root then
 		return
 	end
-	task.spawn(run, function()
-		local center = root.Position + Vector3.new(0, 2, 0)
+	local center = root.Position + Vector3.new(0, 2, 0)
+	run(function(camera)
+		camera.CFrame = CFrame.lookAt(center + Vector3.new(16, 6, 0), center)
+	end, function()
 		CutsceneController.titleCard("The Reading of the Tides", "The cards are turning", seconds)
+		subtitle("The Fortune-Teller", "Five cards. Five tides. Let us see what the sea has written.", seconds * 0.8)
 		local list = {}
 		for i = 1, 4 do
 			local a = i / 4 * math.pi * 2
@@ -244,10 +378,10 @@ function CutsceneController.destinyReading(seconds: number)
 	end)
 end
 
--- Public: a punch-in when an ultimate goes off.
+-- A punch-in when an ultimate fires. Doesn't take the camera away from the player.
 function CutsceneController.ultimatePunch()
 	local camera = workspace.CurrentCamera
-	if not camera or playing then
+	if not camera or playing or Ui.cameraOwner() then
 		return
 	end
 	local fov = camera.FieldOfView
@@ -277,7 +411,7 @@ function CutsceneController.start()
 		openingFlyover()
 	end)
 
-	-- Island arrival cards.
+	-- Island arrival cards: never during or right after a scene, never twice for one island.
 	local lastIsland: Instance? = nil
 	task.spawn(function()
 		local islands = workspace:WaitForChild("Islands", 60)
@@ -287,7 +421,7 @@ function CutsceneController.start()
 		while true do
 			task.wait(1)
 			local root = rootPart()
-			if root and not playing then
+			if root then
 				local current: Instance? = nil
 				for _, island in islands:GetChildren() do
 					local radius = island:GetAttribute("Radius")
@@ -298,12 +432,12 @@ function CutsceneController.start()
 						end
 					end
 				end
-				if current and current ~= lastIsland then
+				if current and current ~= lastIsland and not playing and os.clock() >= quietUntil and not Ui.isHidden() then
 					local sea = current:GetAttribute("Sea")
 					CutsceneController.titleCard(current.Name, SEA_NAMES[sea :: any] or "", 3)
 				end
 				if current then
-					lastIsland = current
+					lastIsland = current -- also set during scenes, so the card isn't owed afterwards
 				end
 			end
 		end
@@ -311,12 +445,12 @@ function CutsceneController.start()
 
 	Net.get("Cutscene").OnClientEvent:Connect(function(action, payload)
 		if action == "BossIntro" and type(payload) == "table" and typeof(payload.boss) == "Instance" then
-			bossIntro(payload.boss, tostring(payload.name), tonumber(payload.level) or 1)
+			task.spawn(bossIntro, payload.boss, tostring(payload.name), tonumber(payload.level) or 1)
 		end
 	end)
 	Net.get("Fruit").OnClientEvent:Connect(function(action, payload)
 		if action == "Spawned" and type(payload) == "table" and payload.rarity == "Mythical" and typeof(payload.position) == "Vector3" then
-			mythicalPan(payload.position)
+			task.spawn(mythicalPan, payload.position)
 		end
 	end)
 end

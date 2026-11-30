@@ -19,7 +19,6 @@ local PhotoController = {}
 local player = Players.LocalPlayer :: Player
 local active = false
 local flyConnection: RBXScriptConnection? = nil
-local hiddenGuis: { ScreenGui } = {}
 local hideCharacter = false
 
 local function setCharacterHidden(hidden: boolean)
@@ -40,31 +39,19 @@ local function exit()
 		flyConnection:Disconnect()
 		flyConnection = nil
 	end
-	for _, gui in hiddenGuis do
-		gui.Enabled = true
-	end
-	hiddenGuis = {}
 	setCharacterHidden(false)
-	local camera = workspace.CurrentCamera
-	if camera then
-		camera.CameraType = Enum.CameraType.Custom
-		camera.FieldOfView = 70
-	end
+	-- Shared hide and camera systems: never fights a cutscene or the Shipwright.
+	Ui.setHidden("photo", false)
+	Ui.releaseCamera("photo")
 end
 
 local function enter()
 	local camera = workspace.CurrentCamera
-	if not camera then
+	if not camera or not Ui.claimCamera("photo") then
 		return
 	end
 	active = true
-	for _, gui in (player:WaitForChild("PlayerGui") :: PlayerGui):GetChildren() do
-		if gui:IsA("ScreenGui") and gui.Enabled then
-			gui.Enabled = false
-			table.insert(hiddenGuis, gui)
-		end
-	end
-	camera.CameraType = Enum.CameraType.Scriptable
+	Ui.setHidden("photo", true)
 	local cf = camera.CFrame
 	flyConnection = RunService.RenderStepped:Connect(function(dt)
 		local move = Vector3.zero
@@ -91,7 +78,8 @@ local function enter()
 end
 
 function PhotoController.start()
-	local button = Ui.button(Ui.root(), "Photo", UDim2.fromOffset(80, 30), UDim2.new(1, -96, 1, -46), function()
+	-- On the system layer, so it stays visible (and tappable) while photo mode hides the UI.
+	local button = Ui.button(Ui.system(), "Photo", UDim2.fromOffset(80, 30), UDim2.new(1, -96, 1, -46), function()
 		if active then
 			exit()
 		else

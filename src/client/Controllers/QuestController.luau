@@ -112,14 +112,16 @@ local function crossingCutscene(to: string)
 	cover.Size = UDim2.fromScale(1, 1)
 	cover.BackgroundColor3 = Color3.fromRGB(20, 30, 50)
 	cover.BackgroundTransparency = 1
-	cover.ZIndex = 100
-	cover.Parent = Ui.root()
+	cover.ZIndex = 40
+	cover.Parent = Ui.overlay() -- the cinematic layer, above the HUD
+	Ui.setHidden("crossing", true)
 	local label = Ui.label(cover, `The Fracture Crossing\n{to}`, UDim2.fromScale(0.6, 0.15), UDim2.fromScale(0.2, 0.42), GOLD)
 	label.ZIndex = 101
 	TweenService:Create(cover, TweenInfo.new(1.5), { BackgroundTransparency = 0 }):Play()
 	WeatherController.localStorm(10)
 	task.delay(15, function()
 		cover:Destroy() -- if the teleport failed, give the screen back
+		Ui.setHidden("crossing", false)
 	end)
 end
 

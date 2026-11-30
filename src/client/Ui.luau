@@ -22,19 +22,102 @@ Ui.Theme = {
 	text = Color3.fromRGB(245, 245, 250),
 }
 
-local gui: ScreenGui? = nil
+----------------------------------------------------------------------------
+-- layers: gameplay UI, cinematics and system messages are separate ScreenGuis, so
+-- cutscenes never fight the HUD for draw order, and the HUD can be hidden as a whole.
 
-function Ui.root(): ScreenGui
-	if gui then
-		return gui
+local StarterGui = game:GetService("StarterGui")
+
+local layers: { [string]: ScreenGui } = {}
+
+local function layer(name: string, order: number, ignoreInset: boolean): ScreenGui
+	local existing = layers[name]
+	if existing then
+		return existing
 	end
 	local created = Instance.new("ScreenGui")
-	created.Name = "TideboundUi"
+	created.Name = name
 	created.ResetOnSpawn = false
+	created.DisplayOrder = order
+	created.IgnoreGuiInset = ignoreInset
 	created.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	created.Parent = (Players.LocalPlayer :: Player):WaitForChild("PlayerGui")
-	gui = created
+	layers[name] = created
 	return created
+end
+
+-- Gameplay UI: HUD, panels, banners, tracker.
+function Ui.root(): ScreenGui
+	return layer("TideboundUi", 1, false)
+end
+
+-- Cinematics: letterbox, title cards, subtitles, fades. Always above gameplay UI.
+function Ui.overlay(): ScreenGui
+	return layer("TideboundCinematic", 20, true)
+end
+
+-- System messages (startup errors) above everything.
+function Ui.system(): ScreenGui
+	return layer("TideboundSystem", 100, false)
+end
+
+-- Hiding the gameplay UI is reference-counted by reason ("cutscene", "photo"...), so two
+-- systems hiding it at once can never re-show it early.
+local hiddenBy: { [string]: boolean } = {}
+local coreHidden = false
+
+function Ui.setHidden(reason: string, hidden: boolean)
+	hiddenBy[reason] = if hidden then true else nil
+	local anyHidden = next(hiddenBy) ~= nil
+	Ui.root().Enabled = not anyHidden
+	if anyHidden ~= coreHidden then
+		coreHidden = anyHidden
+		for _, kind in { Enum.CoreGuiType.PlayerList, Enum.CoreGuiType.Backpack, Enum.CoreGuiType.Health } do
+			pcall(StarterGui.SetCoreGuiEnabled, StarterGui, kind, not anyHidden)
+		end
+	end
+end
+
+function Ui.isHidden(): boolean
+	return next(hiddenBy) ~= nil
+end
+
+----------------------------------------------------------------------------
+-- camera ownership: one system drives the camera at a time (cutscenes, Shipwright, photo).
+
+local cameraOwner: string? = nil
+
+function Ui.claimCamera(owner: string): boolean
+	if cameraOwner ~= nil and cameraOwner ~= owner then
+		return false
+	end
+	cameraOwner = owner
+	local camera = workspace.CurrentCamera
+	if camera then
+		camera.CameraType = Enum.CameraType.Scriptable
+	end
+	return true
+end
+
+function Ui.releaseCamera(owner: string)
+	if cameraOwner ~= owner then
+		return
+	end
+	cameraOwner = nil
+	local camera = workspace.CurrentCamera
+	if camera then
+		camera.CameraType = Enum.CameraType.Custom
+		camera.FieldOfView = 70
+		local character = (Players.LocalPlayer :: Player).Character
+		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+		if humanoid then
+			camera.CameraSubject = humanoid
+		end
+	end
+end
+
+function Ui.cameraOwner(): string?
+	return cameraOwner
 end
 
 local function corner(parent: Instance, radius: number)
@@ -139,7 +222,8 @@ function Ui.panel(name: string, size: UDim2): Frame
 	local existing = Ui.root():FindFirstChild(name)
 	local reopening = existing ~= nil and existing:GetAttribute("Closing") ~= true
 	if existing then
-		existing:Destroy()
+		-- Removed after the new panel is in place (below): no blank frame between renders.
+		existing.Name ..= "_old"
 	end
 	local f = Instance.new("Frame")
 	f.Name = name
@@ -157,6 +241,11 @@ function Ui.panel(name: string, size: UDim2): Frame
 	stroke.Parent = f
 	local scale = Instance.new("UIScale")
 	scale.Parent = f
+	if existing then
+		task.defer(function()
+			existing:Destroy()
+		end)
+	end
 	if not reopening then
 		scale.Scale = 0.85
 		f.BackgroundTransparency = 1
@@ -203,6 +292,10 @@ local function showNext()
 		return
 	end
 	showing = true
+	-- Hold banners while a cutscene or photo mode has the screen; they show afterwards.
+	while Ui.isHidden() do
+		task.wait(0.25)
+	end
 	local pill = Instance.new("Frame")
 	pill.Name = "Banner"
 	pill.AnchorPoint = Vector2.new(0.5, 0)

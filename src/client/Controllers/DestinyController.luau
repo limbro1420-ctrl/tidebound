@@ -37,8 +37,10 @@ local function showIntro()
 	Ui.label(panel, "The Reading of the Tides", UDim2.fromScale(0.9, 0.22), UDim2.fromScale(0.05, 0.08), Color3.fromRGB(236, 200, 120))
 	Ui.label(panel, "Five cards decide where your story begins.", UDim2.fromScale(0.9, 0.14), UDim2.fromScale(0.05, 0.36))
 	Ui.button(panel, "Read the Tides", UDim2.fromScale(0.5, 0.2), UDim2.fromScale(0.25, 0.66), function()
-		require(script.Parent.CutsceneController).destinyReading(3.5)
+		-- Close the panel first, so it never sits on top of the reading; cards come after it.
+		Ui.close(panel)
 		remote:FireServer("Roll")
+		task.spawn(require(script.Parent.CutsceneController).destinyReading, 3.5)
 	end)
 end
 
@@ -132,7 +134,15 @@ function DestinyController.start()
 			if state.destiny == nil then
 				showIntro()
 			elseif payload.rolled or Ui.root():FindFirstChild("Destiny") then
-				showDestiny(payload.rolled)
+				-- Reveal the cards after the reading cinematic, not on top of it.
+				local cutscenes = require(script.Parent.CutsceneController)
+				task.spawn(function()
+					task.wait(0.1)
+					while cutscenes.isPlaying() do
+						task.wait(0.2)
+					end
+					showDestiny(payload.rolled)
+				end)
 			end
 		elseif action == "Error" and type(payload) == "table" then
 			Ui.banner(tostring(payload.message), Color3.fromRGB(255, 120, 110), 3)
