@@ -116,3 +116,14 @@ for _, entry in loaded do
 end
 
 print(`[Tidebound] server started ({#loaded}/{#order} services, {#errors} errors)`)
+
+-- In Studio, check the game's data on every Play. Failures show in the on-screen error box.
+if game:GetService("RunService"):IsStudio() then
+	task.spawn(function()
+		try("SelfTest", function()
+			for _, failure in require(script.Dev.SelfTest)() do
+				report("SelfTest", failure)
+			end
+		end)
+	end)
+end

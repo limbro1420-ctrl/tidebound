@@ -366,6 +366,7 @@ function QuestService.talk(player: Player, giver: string)
 	end
 	remote:FireClient(player, "Dialog", {
 		npc = giver,
+		at = npc.model:GetPivot().Position, -- the client closes the window if you walk away
 		name = npc.name,
 		faction = npc.faction,
 		tier = tier,

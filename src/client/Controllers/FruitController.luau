@@ -75,27 +75,37 @@ local function bearing(direction: Vector3): string
 end
 
 local function showInventory()
-	local panel = Ui.panel("Fruits", UDim2.fromScale(0.36, 0.5))
+	local panel = Ui.panel("Fruits", UDim2.fromScale(0.38, 0.56), "Relic Fruits")
 	local eaten = inventory.eaten and FruitConfig.Fruits[inventory.eaten]
-	Ui.label(panel, `Resonance: {if eaten then eaten.name else "none"}`, UDim2.fromScale(0.9, 0.1), UDim2.fromScale(0.05, 0.04), Color3.fromRGB(236, 200, 120))
-	Ui.label(panel, `Stored {#(inventory.stored or {})}/{inventory.slots or 3}   ·   Relic Shards: {inventory.shards or 0}`, UDim2.fromScale(0.9, 0.07), UDim2.fromScale(0.05, 0.16))
+	Ui.label(panel, `Resonance: {if eaten then eaten.name else "none"}`, UDim2.fromScale(0.9, 0.08), UDim2.fromScale(0.05, 0.1), Color3.fromRGB(236, 200, 120))
+	Ui.plain(Ui.label(panel, `Stored {#(inventory.stored or {})}/{inventory.slots or 3}   ·   Relic Shards: {inventory.shards or 0}`, UDim2.fromScale(0.9, 0.06), UDim2.fromScale(0.05, 0.19)))
 
-	for i, entry in inventory.stored or {} do
+	-- Storage can grow (levels, the +3 Fruit Storage pass), so the list scrolls.
+	local list = Ui.scroll(panel, UDim2.fromScale(0.9, 0.56), UDim2.fromScale(0.05, 0.27), 6)
+	local stored = inventory.stored or {}
+	if #stored == 0 then
+		Ui.plain(Ui.label(list, "No fruits stored. Find Relic Fruits around the islands (Compass helps).", UDim2.new(1, 0, 0, 44)))
+	end
+	for i, entry in stored do
 		local fruit = FruitConfig.Fruits[entry.id]
-		local y = 0.28 + (i - 1) * 0.13
 		local bound = entry.boundUntil and inventory.now and entry.boundUntil > inventory.now
+		local row = Instance.new("Frame")
+		row.BackgroundTransparency = 1
+		row.Size = UDim2.new(1, 0, 0, 40)
+		row.LayoutOrder = i
+		row.Parent = list
 		Ui.label(
-			panel,
+			row,
 			`{if fruit then fruit.name else entry.id} ({entry.rarity}){if bound then "  · bound" else ""}`,
-			UDim2.fromScale(0.6, 0.09),
-			UDim2.fromScale(0.05, y),
+			UDim2.fromScale(0.68, 1),
+			UDim2.new(),
 			Rarity.get(Rarity.Fruit, entry.rarity).color
-		)
-		Ui.button(panel, "Eat", UDim2.fromScale(0.22, 0.09), UDim2.fromScale(0.72, y), function()
+		).TextXAlignment = Enum.TextXAlignment.Left
+		Ui.button(row, "Eat", UDim2.fromScale(0.28, 0.9), UDim2.fromScale(0.71, 0.05), function()
 			remote:FireServer("Eat", { index = i })
 		end)
 	end
-	Ui.button(panel, "Close", UDim2.fromScale(0.3, 0.09), UDim2.fromScale(0.35, 0.87), function()
+	Ui.button(panel, "Close", UDim2.fromScale(0.3, 0.08), UDim2.fromScale(0.35, 0.88), function()
 		Ui.close(panel)
 	end)
 end
@@ -147,18 +157,13 @@ function FruitController.start()
 		end
 	end)
 
-	-- Touch players have no keyboard.
-	Ui.button(Ui.root(), "Compass", UDim2.fromOffset(110, 36), UDim2.new(0, 130, 1, -56), function()
+	-- Side menu (touch and gamepad players have no keyboard).
+	Ui.addMenuButton({ id = "Fruits", label = "Fruits", icon = "🍎", order = 20, key = "F", onClick = function()
+		Ui.toggle("Fruits", showInventory)
+	end })
+	Ui.addMenuButton({ id = "Compass", label = "Compass", icon = "🧭", order = 25, key = "C", onClick = function()
 		remote:FireServer("Compass")
-	end)
-	Ui.button(Ui.root(), "Fruits", UDim2.fromOffset(110, 36), UDim2.new(0, 248, 1, -56), function()
-		local open = Ui.root():FindFirstChild("Fruits")
-		if open then
-			Ui.close(open)
-		else
-			showInventory()
-		end
-	end)
+	end })
 
 	remote:FireServer("Inventory")
 end

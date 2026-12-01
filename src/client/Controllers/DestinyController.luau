@@ -33,9 +33,11 @@ local function close()
 end
 
 local function showIntro()
-	local panel = Ui.panel("Destiny", UDim2.fromScale(0.42, 0.34))
-	Ui.label(panel, "The Reading of the Tides", UDim2.fromScale(0.9, 0.22), UDim2.fromScale(0.05, 0.08), Color3.fromRGB(236, 200, 120))
-	Ui.label(panel, "Five cards decide where your story begins.", UDim2.fromScale(0.9, 0.14), UDim2.fromScale(0.05, 0.36))
+	local panel = Ui.panel("Destiny", UDim2.fromScale(0.44, 0.38), "Destiny")
+	local heading = Ui.label(panel, "The Reading of the Tides", UDim2.fromScale(0.9, 0.2), UDim2.fromScale(0.05, 0.14), Color3.fromRGB(236, 200, 120))
+	heading.FontFace = Ui.Fonts.title
+	Ui.maxText(heading, 34)
+	Ui.plain(Ui.label(panel, "Five cards decide where your story begins.", UDim2.fromScale(0.9, 0.14), UDim2.fromScale(0.05, 0.38)))
 	Ui.button(panel, "Read the Tides", UDim2.fromScale(0.5, 0.2), UDim2.fromScale(0.25, 0.66), function()
 		-- Close the panel first, so it never sits on top of the reading; cards come after it.
 		Ui.close(panel)
@@ -48,7 +50,7 @@ local function card(parent: Instance, slot: string, result: any, index: number, 
 	local frame = Instance.new("Frame")
 	frame.Size = UDim2.fromScale(0.18, 0.62)
 	frame.Position = UDim2.fromScale(0.02 + (index - 1) * 0.196, 0.14)
-	frame.BackgroundColor3 = Color3.fromRGB(28, 56, 84)
+	frame.BackgroundColor3 = Color3.fromRGB(44, 30, 22) -- a dark card on the planks
 	frame.Parent = parent
 	local corner = Instance.new("UICorner")
 	corner.CornerRadius = UDim.new(0, 10)
@@ -77,7 +79,7 @@ local function card(parent: Instance, slot: string, result: any, index: number, 
 	Ui.label(frame, result.rarity, UDim2.fromScale(0.9, 0.1), UDim2.fromScale(0.05, 0.16), tier.color)
 	Ui.label(frame, table.concat(names, "\n"), UDim2.fromScale(0.9, 0.24), UDim2.fromScale(0.05, 0.3))
 	local desc = Ui.label(frame, table.concat(descriptions, "\n"), UDim2.fromScale(0.9, 0.26), UDim2.fromScale(0.05, 0.56), Color3.fromRGB(200, 214, 228))
-	desc.Font = Enum.Font.Gotham
+	Ui.plain(desc)
 	Ui.button(frame, `Reroll ({DestinyPools.SlotRerollCost})`, UDim2.fromScale(0.8, 0.1), UDim2.fromScale(0.1, 0.86), function()
 		remote:FireServer("Reroll", { slot = slot })
 	end)
@@ -92,8 +94,8 @@ local function card(parent: Instance, slot: string, result: any, index: number, 
 end
 
 local function showDestiny(rolled: { string }?)
-	local panel = Ui.panel("Destiny", UDim2.fromScale(0.8, 0.62))
-	Ui.label(panel, `Your Destiny   ·   Fate Shards: {state.fateShards or 0}`, UDim2.fromScale(0.9, 0.08), UDim2.fromScale(0.05, 0.03), Color3.fromRGB(236, 200, 120))
+	local panel = Ui.panel("Destiny", UDim2.fromScale(0.82, 0.66), "Your Destiny")
+	Ui.label(panel, `Fate Shards: {state.fateShards or 0}`, UDim2.fromScale(0.3, 0.06), UDim2.fromScale(0.68, 0.06), Color3.fromRGB(236, 200, 120)).TextXAlignment = Enum.TextXAlignment.Right
 
 	local rolledSet: { [string]: boolean } = {}
 	for _, slot in rolled or {} do
@@ -149,8 +151,8 @@ function DestinyController.start()
 		end
 	end)
 
-	-- Corner button to reopen the panel.
-	local open = Ui.button(Ui.root(), "Destiny", UDim2.fromOffset(110, 36), UDim2.new(0, 12, 1, -56), function()
+	-- Side-menu button to reopen the panel.
+	Ui.addMenuButton({ id = "Destiny", label = "Destiny", icon = "🔮", order = 5, onClick = function()
 		if Ui.root():FindFirstChild("Destiny") then
 			close()
 		elseif state.destiny then
@@ -158,8 +160,7 @@ function DestinyController.start()
 		else
 			showIntro()
 		end
-	end)
-	open.Name = "DestinyButton"
+	end })
 
 	remote:FireServer("Request")
 end

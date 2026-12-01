@@ -34,7 +34,7 @@ end
 local function text(panel: Frame, s: string, x: number, y: number, w: number, color: Color3?): TextLabel
 	local l = Ui.label(panel, s, UDim2.fromScale(w, 0.045), UDim2.fromScale(x, y), color)
 	l.TextXAlignment = Enum.TextXAlignment.Left
-	l.Font = Enum.Font.Gotham
+	Ui.plain(l)
 	return l
 end
 
@@ -45,7 +45,7 @@ end
 local render: () -> ()
 
 local function renderTab(panel: Frame)
-	local x, y = 0.25, 0.04
+	local x, y = 0.25, 0.07
 	if tab == "Gear" then
 		local renown = eState.renown or { level = 0, xp = 0 }
 		text(panel, `Renown {renown.level}/{EndgameConfig.RenownMax}  ·  {renown.xp}/{EndgameConfig.renownXp(renown.level + 1)} (earned at level 250)`, x, y, 0.7, GOLD)
@@ -95,7 +95,7 @@ local function renderTab(panel: Frame)
 			col += 1
 		end
 	elseif tab == "Awakening" then
-		text(panel, if eState.awakened then "Your Resonance is Awakened. Y: second ultimate (mastery 350)." else `At mastery {EndgameConfig.AwakeningMastery}, face your fruit's echo alone at any Relic Shrine.`, x, y, 0.7, GOLD)
+		text(panel, if eState.awakened then "Your Resonance is Awakened. Your second ultimate joins the hotbar (Y) at mastery 350." else `At mastery {EndgameConfig.AwakeningMastery}, face your fruit's echo alone at any Relic Shrine.`, x, y, 0.7, GOLD)
 		text(panel, "Passing the trial: mastery to 400, a stronger passive, new visuals and a second ultimate. The Burden stays.", x, y + 0.06, 0.7)
 		btn(panel, "Begin the Awakening Trial", x, y + 0.14, 0.3, function()
 			endgame:FireServer("Awaken")
@@ -160,6 +160,9 @@ local function renderTab(panel: Frame)
 		y += 0.14
 		text(panel, "Mentor shop:", x, y, 0.3, GOLD)
 		for _, item in rState.mentorShop or {} do
+			if y > 0.8 then
+				break
+			end
 			y += 0.05
 			text(panel, `{item.name}  ·  {item.tokens} tokens`, x, y, 0.4)
 			btn(panel, "Buy", x + 0.42, y, 0.07, function()
@@ -168,16 +171,25 @@ local function renderTab(panel: Frame)
 		end
 	elseif tab == "News" then
 		text(panel, `Update log  ·  Discord: {rState.discord or ""}`, x, y, 0.7, GOLD)
+		-- Newest first, and only as much as fits above the vote.
+		local limit = if rState.poll then 0.55 else 0.86
 		for _, entry in rState.news or {} do
+			if y + 0.09 > limit then
+				break
+			end
 			y += 0.05
 			text(panel, `{entry.version}  ({entry.date})`, x, y, 0.5, GOLD)
 			for _, note in entry.notes do
+				if y + 0.04 > limit then
+					break
+				end
 				y += 0.04
-				text(panel, `• {note}`, x, y, 0.7)
+				Ui.plain(text(panel, `• {note}`, x, y, 0.7))
 			end
 		end
 		local poll = rState.poll
 		if poll then
+			y = math.max(y, 0.55)
 			y += 0.08
 			text(panel, `Community vote: {poll.question}`, x, y, 0.6, GOLD)
 			for _, option in poll.options do
@@ -211,9 +223,9 @@ local function renderTab(panel: Frame)
 end
 
 render = function()
-	local panel = Ui.panel("Journal", UDim2.fromScale(0.76, 0.76))
+	local panel = Ui.panel("Journal", UDim2.fromScale(0.76, 0.78), "Captain's Journal")
 	for i, name in TABS do
-		local b = btn(panel, name, 0.02, 0.04 + (i - 1) * 0.07, 0.2, function()
+		local b = btn(panel, name, 0.03, 0.07 + (i - 1) * 0.07, 0.19, function()
 			tab = name
 			render()
 		end)
@@ -221,7 +233,7 @@ render = function()
 			b.BackgroundColor3 = Color3.fromRGB(70, 130, 90)
 		end
 	end
-	btn(panel, "Close", 0.02, 0.92, 0.2, function()
+	btn(panel, "Close", 0.03, 0.92, 0.19, function()
 		Ui.close(panel)
 	end)
 	renderTab(panel)
@@ -249,9 +261,9 @@ function EndgameController.start()
 				render()
 			end
 		elseif action == "MentorOffer" then
-			local panel = Ui.panel("MentorOffer", UDim2.fromScale(0.32, 0.18))
+			local panel = Ui.panel("MentorOffer", UDim2.fromScale(0.34, 0.2))
 			panel.Position = UDim2.fromScale(0.5, 0.3)
-			Ui.label(panel, `{payload.from} offers to mentor you`, UDim2.fromScale(0.9, 0.35), UDim2.fromScale(0.05, 0.08), GOLD)
+			Ui.label(panel, `{payload.from} offers to mentor you`, UDim2.fromScale(0.84, 0.35), UDim2.fromScale(0.08, 0.14), GOLD)
 			Ui.button(panel, "Accept", UDim2.fromScale(0.4, 0.3), UDim2.fromScale(0.06, 0.58), function()
 				retention:FireServer("AcceptMentor")
 				Ui.close(panel)
@@ -270,7 +282,8 @@ function EndgameController.start()
 	Net.get("Instance").OnClientEvent:Connect(function(action, payload)
 		if action == "Hud" and type(payload) == "table" then
 			if not instanceHud then
-				instanceHud = Ui.label(Ui.root(), "", UDim2.fromScale(0.5, 0.045), UDim2.fromScale(0.25, 0.07), GOLD)
+				-- Top centre, above where banners slide in (they sit at 7.5% down).
+				instanceHud = Ui.label(Ui.root(), "", UDim2.fromScale(0.5, 0.045), UDim2.fromScale(0.25, 0.02), GOLD)
 			end
 			local label = instanceHud :: TextLabel
 			label.Text = tostring(payload.text)
@@ -287,7 +300,7 @@ function EndgameController.start()
 			render()
 		end
 	end
-	Ui.button(Ui.root(), "Journal", UDim2.fromOffset(110, 36), UDim2.new(0, 720, 1, -56), toggle)
+	Ui.addMenuButton({ id = "Journal", label = "Journal", icon = "📖", order = 60, key = "N", onClick = toggle })
 	UserInputService.InputBegan:Connect(function(input, processed)
 		if not processed and input.KeyCode == Enum.KeyCode.N then
 			toggle()

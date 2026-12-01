@@ -31,6 +31,7 @@ local DataService = require(script.Parent.DataService)
 local ProgressionService = require(script.Parent.ProgressionService)
 local FxService = require(script.Parent.FxService)
 local AnnounceService = require(script.Parent.AnnounceService)
+local NpcStyle = require(script.Parent.Parent.World.NpcStyle)
 
 type Ability = Abilities.Ability
 type Stats = Abilities.Stats
@@ -346,7 +347,8 @@ local function refreshBody(info: Info)
 		humanoid.UseJumpPower = false
 		humanoid.JumpHeight = if stunned or stats.noJump then 0 else 7.2 * (1 + (stats.jump or 0))
 		info.player:SetAttribute("NoCannons", stats.noCannons == true)
-		info.player:SetAttribute("ShipSpeedBonus", stats.shipSpeed or 0)
+		local sailing = if info.player:GetAttribute("Pass_FastSailing") == true then 0.2 else 0
+		info.player:SetAttribute("ShipSpeedBonus", (stats.shipSpeed or 0) + sailing)
 		info.player:SetAttribute("CompassBonus", stats.compass or 0)
 	else
 		local base = humanoid:GetAttribute("BaseWalkSpeed")
@@ -446,6 +448,9 @@ local function addMasteryXp(player: Player, amount: number)
 	if type(perks) == "string" and string.find(perks, "mastery_boost") then
 		amount *= 1.05
 	end
+	if player:GetAttribute("Pass_DoubleMastery") == true then
+		amount *= 2
+	end
 	m.xp += amount
 	local before = m.level
 	while m.level < cap and m.xp >= Progression.masteryXpToNext(m.level) do
@@ -474,6 +479,9 @@ local function addDisciplineXp(player: Player, amount: number)
 	local d = data.disciplines[data.discipline]
 	if not d or d.level >= Progression.MaxDiscipline then
 		return
+	end
+	if player:GetAttribute("Pass_DoubleMastery") == true then
+		amount *= 2
 	end
 	d.xp += amount
 	local before = d.level
@@ -956,12 +964,22 @@ end
 ----------------------------------------------------------------------------
 -- player casting
 
+-- The player's Sea Discipline, falling back to Blade if it needs a game pass they don't own.
+local function disciplineOf(player: Player, data: DataService.PlayerData)
+	local def = Abilities.Disciplines[data.discipline]
+	if not def or (def.pass and player:GetAttribute(`Pass_{def.pass}`) ~= true) then
+		data.discipline = "blade"
+		def = Abilities.Disciplines.blade
+	end
+	return def
+end
+
 local function abilityFor(player: Player, slot: any): (Ability?, string?, string?)
 	local data = DataService.get(player)
 	if not data then
 		return nil, nil, "No data."
 	end
-	local discipline = Abilities.Disciplines[data.discipline]
+	local discipline = disciplineOf(player, data)
 	if slot == "basic" then
 		return discipline.basic, "discipline", nil
 	end
@@ -1001,7 +1019,7 @@ local function abilityFor(player: Player, slot: any): (Ability?, string?, string
 		end
 		return Abilities.Fruits[fruit].abilities[slot], "ability", nil
 	end
-	local d = data.disciplines[data.discipline]
+	local d = data.disciplines[data.discipline] or { level = 1, xp = 0 }
 	if d.level < Progression.DisciplineUnlocks[slot] then
 		return nil, nil, `Unlocks at {data.discipline} level {Progression.DisciplineUnlocks[slot]}.`
 	end
@@ -1148,10 +1166,20 @@ local miscHandlers: { [string]: (Player, DataService.PlayerData, any) -> () } = 
 
 	SetDiscipline = function(player, data, payload)
 		local name = type(payload) == "table" and payload.name
-		if type(name) == "string" and Abilities.Disciplines[name] then
-			data.discipline = name
-			CombatService.sendProfile(player)
+		local def = type(name) == "string" and Abilities.Disciplines[name]
+		if not def then
+			return
 		end
+		if def.pass and player:GetAttribute(`Pass_{def.pass}`) ~= true then
+			AnnounceService.toPlayer(player, { text = `{Abilities.DisciplineNames[name] or name} needs its game pass (Shop).`, color = Color3.fromRGB(255, 200, 120), seconds = 3 })
+			return
+		end
+		data.discipline = name
+		if not data.disciplines[name] then
+			data.disciplines[name] = { level = 1, xp = 0 }
+		end
+		NpcStyle.equipWeapon(player.Character, name)
+		CombatService.sendProfile(player)
 	end,
 
 	Spend = function(player, data, payload)
@@ -1213,6 +1241,13 @@ local function onCharacter(player: Player, character: Model)
 	info.player = player
 	task.defer(refreshBody, info)
 	humanoid.Health = humanoid.MaxHealth
+	-- The Sea Discipline's weapon in hand (once the save has loaded).
+	task.spawn(function()
+		local data = DataService.waitFor(player)
+		if data and character.Parent then
+			NpcStyle.equipWeapon(character, disciplineOf(player, data) and data.discipline)
+		end
+	end)
 end
 
 function CombatService.init()

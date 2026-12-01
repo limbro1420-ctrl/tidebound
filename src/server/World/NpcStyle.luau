@@ -669,6 +669,85 @@ function NpcStyle.dress(model: Model, kind: Kind, element: string?, seed: number
 end
 
 ----------------------------------------------------------------------------
+-- player weapons: what each Sea Discipline holds
+
+local function blade(model: Model, hand: BasePart, length: number, tint: Color3?)
+	piece(model, hand, Vector3.new(0.16, 0.8, 0.16), CFrame.new(0, -0.35, 0), DARK) -- grip
+	piece(model, hand, Vector3.new(0.6, 0.12, 0.26), CFrame.new(0, -0.78, 0), GOLD, { material = Enum.Material.Metal }) -- guard
+	piece(model, hand, Vector3.new(0.1, length, 0.32), CFrame.new(0, -0.84 - length / 2, -0.04), tint or rgb(214, 220, 230), { material = Enum.Material.Metal })
+end
+
+local WEAPONS: { [string]: (Model, BasePart?, BasePart?, BasePart?) -> () } = {
+	blade = function(gear, right)
+		if right then
+			blade(gear, right, 2.8)
+		end
+	end,
+	triple_blade = function(gear, right, left, torso)
+		if right then
+			blade(gear, right, 2.8)
+		end
+		if left then
+			blade(gear, left, 2.8)
+		end
+		if torso then
+			-- The third blade hangs at the shoulder, edge glowing faintly.
+			local s = torso.Size
+			piece(gear, torso, Vector3.new(0.12, 3, 0.34), CFrame.new(s.X / 2 + 0.25, 0.9, s.Z / 2 + 0.2) * CFrame.Angles(0, 0, math.rad(-25)), rgb(190, 225, 255), { material = Enum.Material.Metal })
+			piece(gear, torso, Vector3.new(0.6, 0.12, 0.26), CFrame.new(s.X / 2 - 0.35, -0.45, s.Z / 2 + 0.2) * CFrame.Angles(0, 0, math.rad(-25)), GOLD)
+			local glow = piece(gear, torso, Vector3.new(0.05, 2.6, 0.06), CFrame.new(s.X / 2 + 0.33, 0.95, s.Z / 2 + 0.2) * CFrame.Angles(0, 0, math.rad(-25)), rgb(150, 210, 255), { neon = true })
+			glow.Transparency = 0.3
+		end
+	end,
+	gun = function(gear, right)
+		if right then
+			piece(gear, right, Vector3.new(0.22, 0.7, 0.3), CFrame.new(0, -0.4, 0.05) * CFrame.Angles(math.rad(-15), 0, 0), LEATHER) -- grip
+			piece(gear, right, Vector3.new(0.2, 0.2, 1.4), CFrame.new(0, -0.75, -0.55), rgb(70, 72, 78), { material = Enum.Material.Metal }) -- barrel
+			piece(gear, right, Vector3.new(0.12, 0.12, 0.12), CFrame.new(0, -0.62, -1.2), GOLD) -- muzzle ring
+		end
+	end,
+	fist = function(gear, right, left)
+		for _, hand in { right, left } do
+			if hand then
+				local s = hand.Size
+				piece(gear, hand, Vector3.new(s.X + 0.12, s.Y * 0.7, s.Z + 0.12), CFrame.new(0, 0.05, 0), rgb(236, 226, 200), { material = Enum.Material.Fabric }) -- wraps
+				piece(gear, hand, Vector3.new(s.X + 0.16, 0.12, s.Z + 0.16), CFrame.new(0, -s.Y * 0.3, 0), GOLD, { material = Enum.Material.Metal }) -- knuckle band
+			end
+		end
+	end,
+	harpoon = function(gear, right)
+		if right then
+			piece(gear, right, Vector3.new(0.18, 6, 0.18), CFrame.new(0, -0.6, 0), rgb(130, 92, 58), { material = Enum.Material.Wood })
+			piece(gear, right, Vector3.new(0.12, 1.1, 0.4), CFrame.new(0, -4, 0), rgb(200, 205, 215), { wedge = true, material = Enum.Material.Metal })
+			piece(gear, right, Vector3.new(0.3, 0.3, 0.3), CFrame.new(0, 2.3, 0), rgb(196, 170, 120), { ball = true }) -- rope knot
+		end
+	end,
+}
+
+-- Replaces whatever weapon the character holds with the one for this Sea Discipline.
+function NpcStyle.equipWeapon(character: Model?, discipline: string?)
+	if not character then
+		return
+	end
+	local old = character:FindFirstChild("DisciplineGear")
+	if old then
+		old:Destroy()
+	end
+	local build = discipline and WEAPONS[discipline]
+	if not build then
+		return
+	end
+	local gear = Instance.new("Model")
+	gear.Name = "DisciplineGear"
+	-- R15 hands, or R6 arms.
+	local right = part(character, "RightHand") or part(character, "Right Arm")
+	local left = part(character, "LeftHand") or part(character, "Left Arm")
+	local torso = part(character, "UpperTorso") or part(character, "Torso")
+	build(gear, right, left, torso)
+	gear.Parent = character
+end
+
+----------------------------------------------------------------------------
 -- animation
 
 local emoteTracks: { [Humanoid]: { [string]: AnimationTrack } } = setmetatable({}, { __mode = "k" }) :: any

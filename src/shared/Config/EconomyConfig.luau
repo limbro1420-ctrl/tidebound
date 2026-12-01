@@ -119,8 +119,9 @@ end
 EconomyConfig.WeeklyGrowthAlert = 0.05
 
 ----------------------------------------------------------------------------
--- monetization: cosmetic only. No fruits, stats, XP boosts, Fate Shards, rerolls or loot rolls.
--- Paid items are never random.
+-- monetization. Doubloons, the shop and the Tide Pass are cosmetic only; paid items are never
+-- random, and fruits, Fate Shards and rerolls are never sold. The game passes below are the
+-- exception the owner chose: convenience boosts and the Triple Blade style.
 
 -- Developer product IDs (fill in after creating them on the Creator Dashboard).
 EconomyConfig.DoubloonPacks = {
@@ -130,6 +131,28 @@ EconomyConfig.DoubloonPacks = {
 }
 EconomyConfig.TidePassProductId = 0 -- developer product: premium track for the current season (499 Robux)
 EconomyConfig.SupporterGamePassId = 0 -- 199 Robux
+
+-- Game passes. Create each one on the Creator Dashboard (Monetization > Passes), set its price
+-- there to the Robux shown here, then paste its ID in. A pass with id 0 shows in the shop as
+-- "coming soon" and can't be bought, so nothing breaks before they exist.
+export type GamePass = { key: string, id: number, robux: number, name: string, text: string, icon: string }
+EconomyConfig.GamePasses = {
+	{ key = "DoubleGold", id = 0, robux = 400, name = "2x Gold", icon = "💰", text = "Double the gold you earn from enemies, quests, bounties and jobs." },
+	{ key = "TripleBlade", id = 0, robux = 700, name = "Triple Blade", icon = "⚔", text = "Unlocks the Triple Blade style: two swords in hand, a third at your shoulder." },
+	{ key = "DoubleMastery", id = 0, robux = 450, name = "2x Mastery", icon = "📈", text = "Double fruit mastery and Sea Discipline XP." },
+	{ key = "FruitStorage", id = 0, robux = 250, name = "+3 Fruit Storage", icon = "🧺", text = "Three more slots to keep Relic Fruits in." },
+	{ key = "FastSailing", id = 0, robux = 300, name = "Fast Sailing", icon = "⛵", text = "Your ships sail 20% faster." },
+} :: { GamePass }
+EconomyConfig.FruitStorageBonus = 3
+EconomyConfig.FastSailingBonus = 0.2
+function EconomyConfig.gamePass(key: string): GamePass?
+	for _, pass in EconomyConfig.GamePasses do
+		if pass.key == key then
+			return pass
+		end
+	end
+	return nil
+end
 
 export type Cosmetic = { id: string, name: string, slot: string, price: number, color: Color3? }
 local function c(id: string, name: string, slot: string, price: number, color: Color3?): Cosmetic

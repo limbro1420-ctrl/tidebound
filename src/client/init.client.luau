@@ -7,6 +7,16 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Ui = require(script.Ui)
 
+-- Roblox's chat window opens at the top left by default, right over the status card and
+-- side menu. Move it to the bottom left, under the menu.
+pcall(function()
+	local window = game:GetService("TextChatService"):FindFirstChildOfClass("ChatWindowConfiguration")
+	if window then
+		window.VerticalAlignment = Enum.VerticalAlignment.Bottom
+		window.HorizontalAlignment = Enum.HorizontalAlignment.Left
+	end
+end)
+
 local clientErrors: { string } = {}
 local errorBox: TextBox? = nil
 

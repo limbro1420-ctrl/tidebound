@@ -449,9 +449,20 @@ function EnemyService.start()
 	require(script.Parent.WeatherService).IslandToggled:Connect(EnemyService.refreshIsland)
 
 	task.spawn(function()
+		local nextPrune = 0
 		while true do
 			task.wait(0.25)
 			local now = os.clock()
+			-- Boss-intro records only matter for 5 minutes; drop older ones so the table
+			-- doesn't grow for the whole life of a long-running server.
+			if now >= nextPrune then
+				nextPrune = now + 60
+				for key, at in introduced do
+					if at < now - 300 then
+						introduced[key] = nil
+					end
+				end
+			end
 			for _, npc in npcs do
 				local ok, err = pcall(think, npc, now)
 				if not ok then

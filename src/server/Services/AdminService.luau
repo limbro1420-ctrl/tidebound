@@ -108,6 +108,9 @@ local handlers: { [string]: (Player, any) -> () } = {
 			data.items[p.item] = (data.items[p.item] or 0) + (tonumber(p.amount) or 1)
 		elseif p.kind == "shards" then
 			data.fateShards += tonumber(p.amount) or 0
+		elseif p.kind == "pass" and type(p.item) == "string" then
+			-- Test a game pass for this session only (item = DoubleGold, TripleBlade...).
+			target:SetAttribute(`Pass_{p.item}`, true)
 		end
 	end,
 	Inspect = function(player, p)

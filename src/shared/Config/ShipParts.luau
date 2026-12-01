@@ -111,10 +111,10 @@ end
 -- Legendary components: one per ship (section 5).
 ShipParts.Legendary = {
 	stormheart_core = { name = "Stormheart Core", text = "Ships that ram you take 5% of their HP as damage." },
-	leviathan_spine_keel = { name = "Leviathan Spine Keel", text = "+15% turn rate and a short dive (G).", turn = 0.15, active = "dive", cooldown = 30 },
-	wingsails_of_highmere = { name = "Wingsails of Highmere", text = "Glide over waves and jump reefs (G).", active = "glide", cooldown = 20 },
+	leviathan_spine_keel = { name = "Leviathan Spine Keel", text = "+15% turn rate and a short dive (Ship ability).", turn = 0.15, active = "dive", cooldown = 30 },
+	wingsails_of_highmere = { name = "Wingsails of Highmere", text = "Glide over waves and jump reefs (Ship ability).", active = "glide", cooldown = 20 },
 	hollowbones_lantern = { name = "Hollowbones Lantern", text = "Ghost fire on deck reveals stealthed ships nearby." },
-	sun_kings_figurehead = { name = "Sun-King's Figurehead", text = "A solar beam (G), every 90 seconds.", active = "beam", cooldown = 90 },
+	sun_kings_figurehead = { name = "Sun-King's Figurehead", text = "A solar beam (Ship ability), every 90 seconds.", active = "beam", cooldown = 90 },
 	everfrost_ram = { name = "Everfrost Ram", text = "Ramming freezes the target's rudder for 3 seconds." },
 } :: { [string]: any }
 

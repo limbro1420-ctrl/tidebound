@@ -109,7 +109,7 @@ local function payout(userId: number, gold: number, items: { [string]: number }?
 	local data = player and DataService.get(player)
 	if player and data then
 		if gold > 0 then
-			ProgressionService.addGold(player, gold, refund)
+			ProgressionService.addGold(player, gold, refund, true) -- from other players
 		end
 		for item, n in items or {} do
 			data.items[item] = (data.items[item] or 0) + n

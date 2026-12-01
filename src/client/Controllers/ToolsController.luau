@@ -31,28 +31,35 @@ local function btn(panel: Frame, s: string, x: number, y: number, w: number, fn:
 end
 
 local function box(panel: Frame, placeholder: string, x: number, y: number, w: number): TextBox
-	local b = Instance.new("TextBox")
-	b.PlaceholderText = placeholder
-	b.Text = ""
-	b.Size = UDim2.fromScale(w, 0.05)
-	b.Position = UDim2.fromScale(x, y)
-	b.Parent = panel
-	return b
+	return Ui.textBox(panel, placeholder, UDim2.fromScale(w, 0.05), UDim2.fromScale(x, y))
 end
 
 local function settings()
-	local panel = Ui.panel("Settings", UDim2.fromScale(0.42, 0.5))
-	Ui.label(panel, `Effects quality: {Fx.tier()}`, UDim2.fromScale(0.9, 0.08), UDim2.fromScale(0.05, 0.04), GOLD)
+	local panel = Ui.panel("Settings", UDim2.fromScale(0.46, 0.62), "Options")
+	Ui.label(panel, `Effects quality: {Fx.tier()}`, UDim2.fromScale(0.9, 0.06), UDim2.fromScale(0.05, 0.08), GOLD)
 	for i, tier in { "Auto", "Low", "Medium", "High", "Ultra" } do
-		btn(panel, tier, 0.05 + (i - 1) * 0.18, 0.15, 0.17, function()
+		local b = btn(panel, tier, 0.05 + (i - 1) * 0.18, 0.15, 0.17, function()
 			Fx.setTier(if tier == "Auto" then nil else tier)
-			Ui.close(panel)
+			settings() -- re-renders in place
+		end)
+		if Fx.tier() == tier then
+			b.BackgroundColor3 = Color3.fromRGB(196, 140, 52)
+		end
+	end
+	-- Interface size: scales the HUD and side menu (panels already fit the screen).
+	Ui.label(panel, "Interface size:", UDim2.fromScale(0.9, 0.06), UDim2.fromScale(0.05, 0.24), GOLD)
+	for i, option in { { "Small", 0.85 }, { "Normal", 1 }, { "Large", 1.15 } } do
+		local b = btn(panel, option[1], 0.05 + (i - 1) * 0.3, 0.31, 0.28, function()
+			Ui.setUserScale(option[2])
 			settings()
 		end)
+		if math.abs(Ui.userScale() - option[2]) < 0.01 then
+			b.BackgroundColor3 = Color3.fromRGB(196, 140, 52)
+		end
 	end
-	Ui.label(panel, "Report a player:", UDim2.fromScale(0.9, 0.07), UDim2.fromScale(0.05, 0.3), GOLD)
-	local reason = box(panel, "What happened?", 0.05, 0.4, 0.9)
-	local y = 0.5
+	Ui.label(panel, "Report a player:", UDim2.fromScale(0.9, 0.06), UDim2.fromScale(0.05, 0.42), GOLD)
+	local reason = box(panel, "What happened?", 0.05, 0.49, 0.9)
+	local y = 0.57
 	local x = 0.05
 	for _, other in Players:GetPlayers() do
 		if other ~= player and y < 0.85 then
@@ -72,8 +79,7 @@ local function settings()
 end
 
 local function adminPanel()
-	local panel = Ui.panel("Admin", UDim2.fromScale(0.7, 0.8))
-	Ui.label(panel, "Admin", UDim2.fromScale(0.5, 0.05), UDim2.fromScale(0.02, 0.01), GOLD)
+	local panel = Ui.panel("Admin", UDim2.fromScale(0.72, 0.84), "Admin")
 	local y = 0.08
 	for i, rarity in { "Common", "Uncommon", "Rare", "Legendary", "Mythical" } do
 		btn(panel, `Fruit: {rarity}`, 0.02 + (i - 1) * 0.135, y, 0.13, function()
@@ -103,9 +109,9 @@ local function adminPanel()
 	-- Give.
 	local target = box(panel, "player name", 0.02, y, 0.15)
 	local amount = box(panel, "amount", 0.18, y, 0.08)
-	local item = box(panel, "item id (for items)", 0.27, y, 0.18)
-	for i, kind in { "gold", "xp", "shards", "item" } do
-		btn(panel, `Give {kind}`, 0.46 + (i - 1) * 0.12, y, 0.115, function()
+	local item = box(panel, "item id or pass key", 0.27, y, 0.18)
+	for i, kind in { "gold", "xp", "shards", "item", "pass" } do
+		btn(panel, `Give {kind}`, 0.46 + (i - 1) * 0.105, y, 0.1, function()
 			admin:FireServer("Give", { target = target.Text, kind = kind, amount = tonumber(amount.Text), item = item.Text })
 		end)
 	end
@@ -189,14 +195,9 @@ function ToolsController.start()
 		end
 	end)
 
-	Ui.button(Ui.root(), "⚙", UDim2.fromOffset(36, 30), UDim2.new(1, -140, 1, -46), function()
-		local open = Ui.root():FindFirstChild("Settings")
-		if open then
-			Ui.close(open)
-		else
-			settings()
-		end
-	end)
+	Ui.addMenuButton({ id = "Settings", label = "Options", icon = "⚙", order = 120, onClick = function()
+		Ui.toggle("Settings", settings)
+	end })
 
 	UserInputService.InputBegan:Connect(function(input, processed)
 		if not processed and input.KeyCode == Enum.KeyCode.F8 and player:GetAttribute("IsAdmin") then

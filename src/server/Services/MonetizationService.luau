@@ -8,6 +8,9 @@
 	  Shop          ship skins, VFX tints, auras, Ledger frames, titles, emotes, outfits
 	  Tide Pass     50 tiers per season; free track every 2 tiers, premium track every tier
 	  Supporter     game pass: an emblem, a nameplate and a thank-you title
+	  Game passes   2x Gold, Triple Blade, 2x Mastery, +3 Fruit Storage, Fast Sailing
+	                (EconomyConfig.GamePasses). Owning one sets the player attribute
+	                Pass_<key>; the systems that care read that attribute.
 	Private servers are set up in the game's settings on the Creator Dashboard.
 ]]
 
@@ -22,6 +25,7 @@ local Enemies = require(Shared.Config.Enemies)
 
 local Store = require(script.Parent.Parent.Util.Store)
 local DataService = require(script.Parent.DataService)
+local ProgressionService = require(script.Parent.ProgressionService)
 local AnnounceService = require(script.Parent.AnnounceService)
 local EnemyService = require(script.Parent.EnemyService)
 local QuestService = require(script.Parent.QuestService)
@@ -127,6 +131,51 @@ local function applyShip(player: Player, model: Model)
 	end
 end
 
+----------------------------------------------------------------------------
+-- game passes
+
+-- Turns a pass on for this player. One-time bonuses (fruit storage) are applied once per save.
+local function grantPass(player: Player, data: DataService.PlayerData, key: string)
+	player:SetAttribute(`Pass_{key}`, true)
+	if not data.gamePasses[key] then
+		data.gamePasses[key] = true
+		if key == "FruitStorage" then
+			data.storageSlots += EconomyConfig.FruitStorageBonus
+		end
+	end
+end
+
+local function checkPasses(player: Player, data: DataService.PlayerData)
+	for _, pass in EconomyConfig.GamePasses do
+		-- Owned before: switch it on right away; the check below confirms it.
+		if data.gamePasses[pass.key] then
+			player:SetAttribute(`Pass_{pass.key}`, true)
+		end
+		if pass.id ~= 0 then
+			local ok, has = pcall(MarketplaceService.UserOwnsGamePassAsync, MarketplaceService, player.UserId, pass.id)
+			if ok and has then
+				grantPass(player, data, pass.key)
+			end
+		end
+	end
+end
+
+local function passList(player: Player): { any }
+	local list = {}
+	for _, pass in EconomyConfig.GamePasses do
+		table.insert(list, {
+			key = pass.key,
+			name = pass.name,
+			text = pass.text,
+			icon = pass.icon,
+			robux = pass.robux,
+			owned = player:GetAttribute(`Pass_{pass.key}`) == true,
+			ready = pass.id ~= 0,
+		})
+	end
+	return list
+end
+
 local function sendState(player: Player)
 	local data = DataService.get(player)
 	if not data then
@@ -139,6 +188,7 @@ local function sendState(player: Player)
 		equipped = data.equipped,
 		pass = data.tidePass,
 		packs = EconomyConfig.DoubloonPacks,
+		gamePasses = passList(player),
 	})
 	player:SetAttribute("Doubloons", data.doubloons)
 end
@@ -277,6 +327,20 @@ handlers.BuyPass = function(player)
 	end
 end
 
+handlers.BuyGamePass = function(player, _data, p)
+	local pass = type(p.key) == "string" and EconomyConfig.gamePass(p.key)
+	if not pass then
+		return
+	end
+	if player:GetAttribute(`Pass_{pass.key}`) == true then
+		AnnounceService.toPlayer(player, { text = `You already own {pass.name}.`, seconds = 3 })
+	elseif pass.id == 0 then
+		AnnounceService.toPlayer(player, { text = `{pass.name} is coming soon.`, seconds = 3 })
+	else
+		MarketplaceService:PromptGamePassPurchase(player, pass.id)
+	end
+end
+
 handlers.Emote = function(player, data, p)
 	local item = catalog[p.id]
 	if not item or item.slot ~= "emote" or not owns(data, item.id) then
@@ -303,8 +367,28 @@ function MonetizationService.start()
 		end
 	end)
 
+	-- Passes bought in-game work at once, without rejoining.
+	MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player, passId, purchased)
+		local data = DataService.get(player)
+		if not purchased or not data then
+			return
+		end
+		for _, pass in EconomyConfig.GamePasses do
+			if pass.id ~= 0 and pass.id == passId then
+				grantPass(player, data, pass.key)
+				DataService.save(player)
+				AnnounceService.toPlayer(player, { text = `{pass.name} unlocked. Thank you!`, color = Color3.fromRGB(255, 220, 110), seconds = 5 })
+				sendState(player)
+			end
+		end
+	end)
+	ProgressionService.addGoldMultiplier(function(player)
+		return if player:GetAttribute("Pass_DoubleGold") == true then 2 else 1
+	end)
+
 	DataService.Loaded:Connect(function(player: Player, data: DataService.PlayerData)
 		checkSupporter(player, data)
+		checkPasses(player, data)
 		sendState(player)
 		player.CharacterAdded:Connect(function()
 			task.wait(0.5)

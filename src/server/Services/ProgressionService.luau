@@ -41,6 +41,12 @@ function ProgressionService.addGoldHook(hook: (Player, number) -> number)
 	table.insert(goldHooks, hook)
 end
 
+-- Multipliers on gold a player earns (not on transfers or refunds). Return 1 for no change.
+local goldMultipliers: { (Player) -> number } = {}
+function ProgressionService.addGoldMultiplier(multiplier: (Player) -> number)
+	table.insert(goldMultipliers, multiplier)
+end
+
 local overflowEvent = Instance.new("BindableEvent")
 ProgressionService.XpAtCap = overflowEvent.Event -- (player, amount): XP earned at the level cap (Renown)
 
@@ -88,7 +94,10 @@ local goldChanged = Instance.new("BindableEvent")
 ProgressionService.GoldChanged = goldChanged.Event -- (player, delta, balance)
 
 -- raw = true skips the gold hooks (refunds and escrow returns aren't new earnings).
-function ProgressionService.addGold(player: Player, amount: number, raw: boolean?): boolean
+-- raw: refunds and admin grants; no hooks at all.
+-- transfer: gold that moved from another player (market sales, PvP loot). Crew tithe still
+-- applies, but earn multipliers (2x Gold) don't, so players can't multiply gold between them.
+function ProgressionService.addGold(player: Player, amount: number, raw: boolean?, transfer: boolean?): boolean
 	local data = DataService.get(player)
 	if not data then
 		return false
@@ -97,6 +106,14 @@ function ProgressionService.addGold(player: Player, amount: number, raw: boolean
 		return false
 	end
 	if amount > 0 and not raw then
+		if not transfer then
+			for _, multiplier in goldMultipliers do
+				local ok, factor = pcall(multiplier, player)
+				if ok and type(factor) == "number" and factor > 0 then
+					amount *= factor
+				end
+			end
+		end
 		for _, hook in goldHooks do
 			local ok, kept = pcall(hook, player, amount)
 			if ok and type(kept) == "number" then

@@ -437,9 +437,26 @@ Abilities.Disciplines = {
 			A("leviathan_spear", "Leviathan Spear", "Projectile", "physical", D[5], { damage = 22, cooldown = 14, energy = 30, range = 160, speed = 220, width = 3, radius = 10, effects = { knockback = 60 } }),
 		},
 	},
-} :: { [string]: { basic: Ability, abilities: { Ability } } }
+} :: { [string]: { basic: Ability, abilities: { Ability }, pass: string? } }
 
-Abilities.DisciplineOrder = { "blade", "gun", "fist", "harpoon" }
+-- Triple Blade (game pass): about the same damage per second as Blade, traded for wider arcs
+-- and a ranged flying cut. A style, not a stat upgrade.
+Abilities.Disciplines.triple_blade = {
+	pass = "TripleBlade",
+	basic = A("triple_slash", "Triple Slash", "Strike", "physical", 1, { damage = 5.5, cooldown = 0.5, energy = 0, range = 9, radius = 8 }),
+	abilities = {
+		A("three_fang_cut", "Three-Fang Cut", "Strike", "physical", D[1], { damage = 11, cooldown = 4.5, energy = 10, range = 10, radius = 9 }),
+		A("tide_severance", "Tide Severance", "Dash", "physical", D[2], { damage = 12, cooldown = 7.5, energy = 15, range = 32, width = 6 }),
+		A("cyclone_of_steel", "Cyclone of Steel", "Nova", "physical", D[3], { damage = 14, cooldown = 10, energy = 20, radius = 13 }),
+		A("crossed_fangs", "Crossed Fangs", "Projectile", "physical", D[4], { damage = 16, cooldown = 11, energy = 24, range = 80, speed = 200, width = 4, effects = { slow = 0.3, slowTime = 1.5 } }),
+		A("thousand_wave_storm", "Thousand-Wave Storm", "Nova", "physical", D[5], { damage = 21, cooldown = 15, energy = 30, radius = 16, effects = { stun = 0.6 } }),
+	},
+}
+
+Abilities.DisciplineOrder = { "blade", "gun", "fist", "harpoon", "triple_blade" }
+
+-- Display names for the HUD and menus.
+Abilities.DisciplineNames = { blade = "Blade", gun = "Gun", fist = "Fist", harpoon = "Harpoon", triple_blade = "Triple Blade" } :: { [string]: string }
 
 -- Mastery tree (section 7): 3 branches x 8 nodes x 5 ranks = 120 RP; a player earns 80.
 -- Node n of a branch needs mastery 100 + (n - 1) * 25.

@@ -173,57 +173,171 @@ end
 local hud: Frame
 local bars: { [string]: Frame } = {}
 local barText: { [string]: TextLabel } = {}
+local levelText: TextLabel
+local goldText: TextLabel
 
-local function bar(name: string, color: Color3, y: number)
+-- A labelled bar on a dark wooden backing: "HEALTH" on the left, the value on the right.
+local function bar(parent: Frame, name: string, caption: string, color: Color3, y: number, width: number)
 	local back = Instance.new("Frame")
 	back.Name = name
-	back.Size = UDim2.new(1, 0, 0, 14)
-	back.Position = UDim2.new(0, 0, 0, y)
-	back.BackgroundColor3 = Color3.fromRGB(20, 30, 40)
-	back.BackgroundTransparency = 0.3
-	back.Parent = hud
+	back.Size = UDim2.fromOffset(width, 22)
+	back.Position = UDim2.fromOffset(0, y)
+	back.BackgroundColor3 = Ui.Theme.woodDark
+	back.Parent = parent
 	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0, 6)
+	corner.CornerRadius = UDim.new(0, 5)
 	corner.Parent = back
+	local edge = Instance.new("UIStroke")
+	edge.Color = Ui.Theme.brass
+	edge.Thickness = 1.5
+	edge.Parent = back
 	local fill = Instance.new("Frame")
 	fill.Name = "Fill"
 	fill.Size = UDim2.fromScale(1, 1)
 	fill.BackgroundColor3 = color
 	fill.Parent = back
-	local c2 = corner:Clone()
-	c2.Parent = fill
-	local text = Ui.label(back, "", UDim2.fromScale(1, 1), UDim2.new(), Color3.new(1, 1, 1))
-	text.ZIndex = 2
+	corner:Clone().Parent = fill
+	local shine = Instance.new("UIGradient")
+	shine.Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.new(0.7, 0.7, 0.7))
+	shine.Rotation = 90
+	shine.Parent = fill
+	local cap = Ui.label(back, caption, UDim2.new(0.5, -6, 1, -4), UDim2.fromOffset(6, 2))
+	cap.TextXAlignment = Enum.TextXAlignment.Left
+	Ui.maxText(cap, 13)
+	cap.ZIndex = 2
+	local value = Ui.label(back, "", UDim2.new(0.5, -6, 1, -4), UDim2.new(0.5, 0, 0, 2))
+	value.TextXAlignment = Enum.TextXAlignment.Right
+	Ui.maxText(value, 13)
+	value.ZIndex = 2
 	bars[name] = fill
-	barText[name] = text
+	barText[name] = value
 end
 
 local function buildHud()
+	-- Status card, top left: portrait in a brass frame, level badge, three bars, gold.
+	local card = Instance.new("Frame")
+	card.Name = "StatusCard"
+	card.Position = UDim2.fromOffset(10, 8)
+	card.Size = UDim2.fromOffset(330, 112)
+	card.BackgroundTransparency = 1
+	card.Parent = Ui.root()
+	Ui.fitToScreen(card)
+
+	local portrait = Instance.new("Frame")
+	portrait.Name = "Portrait"
+	portrait.Size = UDim2.fromOffset(84, 92)
+	portrait.BackgroundColor3 = Ui.Theme.wood
+	portrait.Parent = card
+	local pc = Instance.new("UICorner")
+	pc.CornerRadius = UDim.new(0, 10)
+	pc.Parent = portrait
+	local ps = Instance.new("UIStroke")
+	ps.Color = Ui.Theme.silver
+	ps.Thickness = 3
+	ps.Parent = portrait
+	local face = Instance.new("ImageLabel")
+	face.Name = "Face"
+	face.BackgroundTransparency = 1
+	face.Size = UDim2.new(1, -10, 1, -14)
+	face.Position = UDim2.fromOffset(5, 4)
+	face.Parent = portrait
+	task.spawn(function()
+		local ok, image = pcall(Players.GetUserThumbnailAsync, Players, player.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size150x150)
+		if ok and type(image) == "string" then
+			face.Image = image
+		end
+	end)
+	local badge = Instance.new("Frame")
+	badge.Name = "LevelBadge"
+	badge.AnchorPoint = Vector2.new(0.5, 0.5)
+	badge.Position = UDim2.new(0.5, 0, 1, 2)
+	badge.Size = UDim2.fromOffset(40, 28)
+	badge.BackgroundColor3 = Color3.fromRGB(30, 70, 76)
+	badge.ZIndex = 2
+	badge.Parent = portrait
+	local bc = Instance.new("UICorner")
+	bc.CornerRadius = UDim.new(0, 8)
+	bc.Parent = badge
+	local bs = Instance.new("UIStroke")
+	bs.Color = Ui.Theme.brass
+	bs.Thickness = 2
+	bs.Parent = badge
+	levelText = Ui.label(badge, "1", UDim2.fromScale(1, 1), UDim2.new())
+	Ui.maxText(levelText, 16)
+	levelText.ZIndex = 3
+
+	local stack = Instance.new("Frame")
+	stack.Name = "Bars"
+	stack.Position = UDim2.fromOffset(94, 4)
+	stack.Size = UDim2.fromOffset(230, 100)
+	stack.BackgroundTransparency = 1
+	stack.Parent = card
+	bar(stack, "Health", "HEALTH", Color3.fromRGB(196, 52, 46), 0, 230)
+	bar(stack, "Energy", "ENERGY", Color3.fromRGB(52, 112, 200), 26, 214)
+	bar(stack, "Xp", "XP", Color3.fromRGB(60, 150, 150), 52, 198)
+	local purse = Instance.new("Frame")
+	purse.Name = "Gold"
+	purse.Position = UDim2.fromOffset(0, 79)
+	purse.Size = UDim2.fromOffset(150, 22)
+	purse.BackgroundColor3 = Ui.Theme.woodDark
+	purse.BackgroundTransparency = 0.15
+	purse.Parent = stack
+	local gc = Instance.new("UICorner")
+	gc.CornerRadius = UDim.new(0, 5)
+	gc.Parent = purse
+	local gs = Instance.new("UIStroke")
+	gs.Color = Ui.Theme.brassDark
+	gs.Parent = purse
+	goldText = Ui.label(purse, "", UDim2.new(1, -10, 1, -4), UDim2.fromOffset(6, 2), Ui.Theme.gold)
+	goldText.TextXAlignment = Enum.TextXAlignment.Left
+	Ui.maxText(goldText, 14)
+
+	-- Ability hotbar, bottom centre: wooden slots with a key badge. On phones it sits higher,
+	-- clear of the thumbstick and the jump button.
+	local touchOnly = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
 	hud = Instance.new("Frame")
 	hud.Name = "CombatHud"
 	hud.AnchorPoint = Vector2.new(0.5, 1)
-	hud.Position = UDim2.new(0.5, 0, 1, -100)
-	hud.Size = UDim2.fromOffset(480, 120)
+	hud.Position = UDim2.new(0.5, 0, 1, if touchOnly then -96 else -14)
+	hud.Size = UDim2.fromOffset(#slots * 64, 66)
 	hud.BackgroundTransparency = 1
 	hud.Parent = Ui.root()
-
-	bar("Health", Color3.fromRGB(220, 70, 70), 0)
-	bar("Energy", Color3.fromRGB(80, 180, 255), 18)
-	bar("Xp", Color3.fromRGB(240, 200, 90), 36)
+	Ui.fitToScreen(hud)
 
 	for i, s in slots do
 		local frame = Instance.new("Frame")
-		frame.Size = UDim2.fromOffset(56, 56)
-		frame.Position = UDim2.fromOffset((i - 1) * 60, 58)
-		frame.BackgroundColor3 = Color3.fromRGB(24, 48, 72)
+		frame.Size = UDim2.fromOffset(58, 58)
+		frame.Position = UDim2.fromOffset((i - 1) * 64 + 3, 4)
+		frame.BackgroundColor3 = Ui.Theme.wood
+		frame.ClipsDescendants = false
 		frame.Parent = hud
 		local corner = Instance.new("UICorner")
-		corner.CornerRadius = UDim.new(0, 8)
+		corner.CornerRadius = UDim.new(0, 9)
 		corner.Parent = frame
-		local key = Ui.label(frame, s.key, UDim2.new(1, -6, 0.3, 0), UDim2.fromOffset(3, 2), Color3.fromRGB(236, 200, 120))
-		key.TextXAlignment = Enum.TextXAlignment.Left
-		local label = Ui.label(frame, "", UDim2.new(1, -6, 0.6, 0), UDim2.new(0, 3, 0.35, 0))
-		label.Font = Enum.Font.Gotham
+		local edge = Instance.new("UIStroke")
+		edge.Color = Ui.Theme.silver
+		edge.Thickness = 2
+		edge.Parent = frame
+		local label = Ui.label(frame, "", UDim2.new(1, -6, 0.62, 0), UDim2.new(0, 3, 0.1, 0))
+		Ui.plain(label)
+		Ui.maxText(label, 12)
+		local keyBadge = Instance.new("Frame")
+		keyBadge.AnchorPoint = Vector2.new(0.5, 0.5)
+		keyBadge.Position = UDim2.new(0.5, 0, 1, 0)
+		keyBadge.Size = UDim2.fromOffset(if #s.key > 2 then 40 else 24, 18)
+		keyBadge.BackgroundColor3 = Color3.fromRGB(40, 92, 70)
+		keyBadge.ZIndex = 5
+		keyBadge.Parent = frame
+		local kc = Instance.new("UICorner")
+		kc.CornerRadius = UDim.new(0, 5)
+		kc.Parent = keyBadge
+		local ks = Instance.new("UIStroke")
+		ks.Color = Ui.Theme.brass
+		ks.Parent = keyBadge
+		local keyText = if touchOnly then (if s.slot == "basic" then "Hit" else tostring(s.key)) else s.key
+		local key = Ui.label(keyBadge, keyText, UDim2.fromScale(1, 1), UDim2.new())
+		Ui.maxText(key, 11)
+		key.ZIndex = 6
 		local shade = Instance.new("Frame")
 		shade.Size = UDim2.fromScale(1, 0)
 		shade.AnchorPoint = Vector2.new(0, 1)
@@ -239,13 +353,27 @@ local function buildHud()
 			button.BackgroundTransparency = 1
 			button.Text = ""
 			button.Size = UDim2.fromScale(1, 1)
-			button.ZIndex = 4
+			button.ZIndex = 7
 			button.Parent = frame
 			button.Activated:Connect(function()
 				cast(s.slot)
 			end)
 		end
 	end
+end
+
+local function percent(a: number, b: number): string
+	return `{math.floor(math.clamp(a / math.max(b, 1), 0, 1) * 100 + 0.5)}%`
+end
+
+local function withCommas(n: number): string
+	local s = tostring(math.floor(n))
+	local formatted = s
+	repeat
+		local k
+		formatted, k = string.gsub(formatted, "^(-?%d+)(%d%d%d)", "%1,%2")
+	until k == 0
+	return formatted
 end
 
 local function updateHud()
@@ -258,11 +386,13 @@ local function updateHud()
 	local maxEnergy = profile.maxEnergy or 100
 	local e = player:GetAttribute("Energy") or 0
 	Ui.tweenBar(bars.Energy, e / maxEnergy)
-	barText.Energy.Text = `Energy {e}`
+	barText.Energy.Text = percent(e, maxEnergy)
 	local xp = player:GetAttribute("Xp") or 0
 	local need = player:GetAttribute("XpToNext") or 1
 	Ui.tweenBar(bars.Xp, xp / math.max(need, 1))
-	barText.Xp.Text = `Lv {player:GetAttribute("Level") or 1}   ·   {player:GetAttribute("Gold") or 0} gold`
+	barText.Xp.Text = percent(xp, need)
+	levelText.Text = tostring(player:GetAttribute("Level") or 1)
+	goldText.Text = `💰 {withCommas(player:GetAttribute("Gold") or 0)} gold`
 
 	local now = os.clock()
 	for _, s in slots do
@@ -270,8 +400,8 @@ local function updateHud()
 		if s.label and s.shade and s.frame then
 			s.label.Text = if ability then ability.name else "—"
 			s.frame.BackgroundColor3 = if ability and unlocked
-				then (Abilities.ElementColors[ability.element] or Color3.new(1, 1, 1)):Lerp(Color3.fromRGB(24, 48, 72), 0.6)
-				else Color3.fromRGB(40, 44, 50)
+				then (Abilities.ElementColors[ability.element] or Color3.new(1, 1, 1)):Lerp(Ui.Theme.wood, 0.55)
+				else Ui.Theme.woodDark
 			local remaining = if ability then (readyAt[ability.id] or 0) - now else 0
 			local total = if ability then ability.cooldown else 1
 			s.shade.Size = UDim2.fromScale(1, if remaining > 0 then math.clamp(remaining / total, 0, 1) else 0)
@@ -283,23 +413,30 @@ end
 -- mastery and discipline panel (K)
 
 local function showMastery()
-	local panel = Ui.panel("Mastery", UDim2.fromScale(0.7, 0.72))
+	local panel = Ui.panel("Mastery", UDim2.fromScale(0.7, 0.74), "Mastery")
 	local fruit = profile.fruit
 	local m = profile.mastery
 	local title = if fruit and m
 		then `{(string.gsub(fruit, "_", " "))}   ·   Mastery {m.level}   ·   {m.points} Resonance Points`
 		else "No Resonance: fighting Unbound (+15% Discipline damage)"
-	Ui.label(panel, title, UDim2.fromScale(0.9, 0.06), UDim2.fromScale(0.05, 0.02), Color3.fromRGB(236, 200, 120))
+	Ui.label(panel, title, UDim2.fromScale(0.9, 0.06), UDim2.fromScale(0.05, 0.065), Ui.Theme.gold)
 
-	-- Disciplines
+	-- Sea Disciplines: one button each; pass-only styles show a lock until owned.
+	local count = #Abilities.DisciplineOrder
+	local width = 0.92 / count
 	for i, name in Abilities.DisciplineOrder do
+		local def = Abilities.Disciplines[name]
 		local d = profile.disciplines and profile.disciplines[name]
-		local text = `{name} {if d then d.level else 1}`
-		local b = Ui.button(panel, text, UDim2.fromScale(0.2, 0.06), UDim2.fromScale(0.04 + (i - 1) * 0.235, 0.1), function()
+		local locked = def.pass ~= nil and player:GetAttribute(`Pass_{def.pass}`) ~= true
+		local display = Abilities.DisciplineNames[name] or name
+		local text = if locked then `🔒 {display}` else `{display} {if d then d.level else 1}`
+		local b = Ui.button(panel, text, UDim2.fromScale(width - 0.015, 0.06), UDim2.fromScale(0.04 + (i - 1) * width, 0.13), function()
 			remote:FireServer("SetDiscipline", { name = name })
 		end)
 		if profile.discipline == name then
-			b.BackgroundColor3 = Color3.fromRGB(180, 130, 50)
+			b.BackgroundColor3 = Color3.fromRGB(196, 140, 52)
+		elseif locked then
+			b.BackgroundColor3 = Color3.fromRGB(84, 70, 60)
 		end
 	end
 
@@ -386,6 +523,15 @@ end
 function CombatController.start()
 	remote = Net.get("Combat")
 	buildHud()
+	Ui.addMenuButton({ id = "Mastery", label = "Mastery", icon = "⚔", order = 30, key = "K", onClick = function()
+		Ui.toggle("Mastery", showMastery)
+	end })
+	-- A pass bought mid-session unlocks its style in the open panel straight away.
+	player.AttributeChanged:Connect(function(name)
+		if string.sub(name, 1, 5) == "Pass_" and Ui.root():FindFirstChild("Mastery") then
+			showMastery()
+		end
+	end)
 
 	remote.OnClientEvent:Connect(function(action, payload)
 		if type(payload) ~= "table" then
@@ -441,12 +587,7 @@ function CombatController.start()
 		if input.UserInputType == Enum.UserInputType.MouseButton1 then
 			cast("basic")
 		elseif input.KeyCode == Enum.KeyCode.K then
-			local open = Ui.root():FindFirstChild("Mastery")
-			if open then
-				Ui.close(open)
-			else
-				showMastery()
-			end
+			Ui.toggle("Mastery", showMastery)
 		elseif keys[input.KeyCode] ~= nil then
 			cast(keys[input.KeyCode])
 		end

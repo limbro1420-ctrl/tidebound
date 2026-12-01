@@ -40,7 +40,7 @@ end
 local function text(panel: Frame, s: string, x: number, y: number, w: number, color: Color3?): TextLabel
 	local l = Ui.label(panel, s, UDim2.fromScale(w, 0.045), UDim2.fromScale(x, y), color)
 	l.TextXAlignment = Enum.TextXAlignment.Left
-	l.Font = Enum.Font.Gotham
+	Ui.plain(l)
 	return l
 end
 
@@ -49,13 +49,7 @@ local function btn(panel: Frame, s: string, x: number, y: number, w: number, fn:
 end
 
 local function box(panel: Frame, placeholder: string, x: number, y: number, w: number): TextBox
-	local b = Instance.new("TextBox")
-	b.PlaceholderText = placeholder
-	b.Text = ""
-	b.Size = UDim2.fromScale(w, 0.045)
-	b.Position = UDim2.fromScale(x, y)
-	b.Parent = panel
-	return b
+	return Ui.textBox(panel, placeholder, UDim2.fromScale(w, 0.045), UDim2.fromScale(x, y))
 end
 
 local function sortedItems(): { { id: string, n: number } }
@@ -75,11 +69,13 @@ end
 -- inventory and professions (I)
 
 local function renderInventory()
-	local panel = Ui.panel("Inventory", UDim2.fromScale(0.76, 0.76))
-	text(panel, `Inventory  ·  {prof.gold or 0} gold`, 0.02, 0.02, 0.4, GOLD)
-	local y = 0.08
-	for i, entry in sortedItems() do
-		if i > 28 then
+	local panel = Ui.panel("Inventory", UDim2.fromScale(0.76, 0.78), "Inventory")
+	text(panel, `Your bag  ·  {prof.gold or 0} gold`, 0.02, 0.065, 0.4, GOLD)
+	local y = 0.12
+	local items = sortedItems()
+	for i, entry in items do
+		if i > 26 then
+			Ui.plain(text(panel, `…and {#items - 26} more (sell or use some to see them)`, 0.02, 0.12 + 13 * 0.05, 0.46))
 			break
 		end
 		local col = (i - 1) % 2
@@ -95,8 +91,8 @@ local function renderInventory()
 
 	-- Professions.
 	local x = 0.52
-	text(panel, "Professions (pick 2):", x, 0.02, 0.3, GOLD)
-	y = 0.07
+	text(panel, "Professions (pick 2):", x, 0.065, 0.3, GOLD)
+	y = 0.115
 	for _, id in EconomyConfig.ProfessionOrder do
 		local p = EconomyConfig.Professions[id]
 		local known = table.find(prof.chosen or {}, id) ~= nil
@@ -115,7 +111,7 @@ local function renderInventory()
 	y += 0.07
 	text(panel, "Recipes:", x, y, 0.2, GOLD)
 	for _, r in EconomyConfig.Recipes do
-		if table.find(prof.chosen or {}, r.profession) and y < 0.86 then
+		if table.find(prof.chosen or {}, r.profession) and y + 0.045 < 0.8 then
 			y += 0.045
 			local inputs = {}
 			for item, n in r.inputs do
@@ -164,18 +160,29 @@ local function renderTrade()
 		end
 		return
 	end
-	local panel = Ui.panel("Trade", UDim2.fromScale(0.7, 0.66))
+	local panel = Ui.panel("Trade", UDim2.fromScale(0.7, 0.68), "Trade")
 	local function side(label: string, s: any, x: number)
-		text(panel, `{label}: {s.name}  ·  confirmed {s.confirms}/2`, x, 0.03, 0.45, GOLD)
-		local y = 0.09
+		text(panel, `{label}: {s.name}  ·  confirmed {s.confirms}/2`, x, 0.07, 0.45, GOLD)
+		local y = 0.13
 		text(panel, `Gold: {s.gold}`, x, y, 0.4)
+		local lines = 0
 		for item, n in s.items do
-			y += 0.05
-			text(panel, `{pretty(item)} x{n}`, x, y, 0.4)
+			lines += 1
+			if lines <= 7 then
+				y += 0.05
+				text(panel, `{pretty(item)} x{n}`, x, y, 0.4)
+			end
 		end
 		for _, f in s.fruits do
+			lines += 1
+			if lines <= 7 then
+				y += 0.05
+				text(panel, `Fruit: {pretty(f.id)} ({f.rarity})`, x, y, 0.4, Color3.fromRGB(255, 200, 150))
+			end
+		end
+		if lines > 7 then
 			y += 0.05
-			text(panel, `Fruit: {pretty(f.id)} ({f.rarity})`, x, y, 0.4, Color3.fromRGB(255, 200, 150))
+			Ui.plain(text(panel, `…and {lines - 7} more`, x, y, 0.4))
 		end
 	end
 	side("You", t.mine, 0.03)
@@ -200,6 +207,9 @@ local function renderTrade()
 	end
 	x = 0.03
 	for index, f in stored do
+		if index > 6 then
+			break
+		end
 		btn(panel, `+{pretty(f.id)}`, x, 0.76, 0.15, function()
 			if not table.find(draft.fruits, index) then
 				table.insert(draft.fruits, index)
@@ -225,18 +235,18 @@ end
 -- Grand Bazaar
 
 local function renderBazaar()
-	local panel = Ui.panel("Bazaar", UDim2.fromScale(0.78, 0.78))
+	local panel = Ui.panel("Bazaar", UDim2.fromScale(0.8, 0.8), "Grand Bazaar")
 	local item = bazaar.item
-	text(panel, `Grand Bazaar  ·  {pretty(item)}`, 0.02, 0.02, 0.5, GOLD)
+	text(panel, `Browsing: {pretty(item)}`, 0.02, 0.065, 0.4, GOLD)
 
 	-- Item picker: anything in your inventory, plus Relic Fruits.
-	local y = 0.08
+	local y = 0.12
 	btn(panel, "Relic Fruits (auctions)", 0.02, y, 0.2, function()
 		bazaar.item = "fruits"
 		marketRemote:FireServer("Browse", { item = "fruits" })
 	end)
 	for i, entry in sortedItems() do
-		if i > 13 then
+		if i > 12 then
 			break
 		end
 		btn(panel, pretty(entry.id), 0.02, y + i * 0.05, 0.2, function()
@@ -246,10 +256,13 @@ local function renderBazaar()
 	end
 
 	local x = 0.25
-	y = 0.08
+	y = 0.12
 	if item == "fruits" then
 		text(panel, "Sealed-bid auctions (1 hour; highest bid wins, others refunded):", x, y, 0.5, GOLD)
-		for _, a in bazaar.auctions or {} do
+		for i, a in bazaar.auctions or {} do
+			if i > 6 then
+				break
+			end
 			y += 0.05
 			text(panel, `{pretty(a.fruit)} ({a.rarity}) · min {a.minBid} · ends in {math.max(0, math.floor((a.ends - os.time()) / 60))}m`, x, y, 0.38)
 			local bid = box(panel, "bid", x + 0.39, y, 0.07)
@@ -260,6 +273,9 @@ local function renderBazaar()
 		y += 0.08
 		text(panel, "Auction one of your stored fruits:", x, y, 0.4, GOLD)
 		for index, f in stored do
+			if y > 0.76 then
+				break
+			end
 			y += 0.05
 			text(panel, `{pretty(f.id)} ({f.rarity})`, x, y, 0.2)
 			local minBid = box(panel, "min bid", x + 0.22, y, 0.08)
@@ -268,20 +284,26 @@ local function renderBazaar()
 			end)
 		end
 	else
-		text(panel, "For sale (cheapest first):", x, y, 0.3, GOLD)
-		for _, s in bazaar.sales or {} do
+		text(panel, "For sale (cheapest first):", x, y, 0.28, GOLD)
+		for i, s in bazaar.sales or {} do
+			if i > 9 then
+				break
+			end
 			y += 0.045
 			text(panel, `{s.count} @ {s.price}  ·  {s.seller}`, x, y, 0.22)
 			btn(panel, "Buy", x + 0.23, y, 0.05, function()
 				marketRemote:FireServer("Buy", { id = s.id })
 			end)
 		end
-		local ox, oy = x + 0.3, 0.08
-		text(panel, "Buy orders (highest first):", ox, oy, 0.25, GOLD)
-		for _, o in bazaar.orders or {} do
+		local ox, oy = x + 0.29, 0.12
+		text(panel, "Buy orders (highest first):", ox, oy, 0.23, GOLD)
+		for i, o in bazaar.orders or {} do
+			if i > 9 then
+				break
+			end
 			oy += 0.045
-			text(panel, `{o.count} @ {o.price}  ·  {o.buyer}`, ox, oy, 0.17)
-			btn(panel, "Fill 1", ox + 0.18, oy, 0.06, function()
+			text(panel, `{o.count} @ {o.price}  ·  {o.buyer}`, ox, oy, 0.16)
+			btn(panel, "Fill 1", ox + 0.165, oy, 0.06, function()
 				marketRemote:FireServer("Fill", { id = o.id, count = 1 })
 			end)
 		end
@@ -324,14 +346,17 @@ local function renderBazaar()
 	end)
 
 	if bazaar.mine then
-		local mx, my = 0.78, 0.08
+		local mx, my = 0.785, 0.12
 		text(panel, "Yours:", mx, my, 0.2, GOLD)
-		for _, m in bazaar.mine do
+		for i, m in bazaar.mine do
+			if i > 14 then
+				break
+			end
 			my += 0.045
 			local what = `{m.kind}: {pretty(tostring(m.item))} {m.state}{if m.myBid then ` (bid {m.myBid})` else ""}`
-			text(panel, what, mx, my, 0.15)
+			text(panel, what, mx, my, 0.155)
 			if m.state == "open" and m.kind ~= "auction" then
-				btn(panel, "X", mx + 0.16, my, 0.03, function()
+				btn(panel, "✕", mx + 0.16, my, 0.035, function()
 					marketRemote:FireServer("Cancel", { id = m.id })
 				end)
 			end
@@ -342,60 +367,127 @@ end
 ----------------------------------------------------------------------------
 -- shop and Tide Pass (U)
 
-local function renderShop()
-	local panel = Ui.panel("Shop", UDim2.fromScale(0.72, 0.76))
-	text(panel, `Shop  ·  {shop.doubloons or 0} Doubloons  ·  cosmetics only, never random`, 0.02, 0.02, 0.6, GOLD)
-	for i, pack in shop.packs or {} do
-		btn(panel, `{pack.doubloons} Doubloons ({pack.robux} R$)`, 0.02 + (i - 1) * 0.2, 0.08, 0.19, function()
-			shopRemote:FireServer("BuyDoubloons", { index = i })
-		end)
-	end
-	local y = 0.15
-	for _, item in EconomyConfig.Shop do
-		local owned = shop.owned and shop.owned[item.id]
-		local equipped = shop.equipped and shop.equipped[item.slot] == item.id
-		text(panel, `{item.name}  ·  {item.slot}{if owned then "" else `  ·  {item.price} D`}`, 0.02, y, 0.38, if equipped then GOLD else nil)
-		if not owned then
-			btn(panel, "Buy", 0.41, y, 0.06, function()
-				shopRemote:FireServer("Buy", { id = item.id })
-			end)
-		elseif item.slot == "emote" then
-			btn(panel, "Play", 0.41, y, 0.06, function()
-				shopRemote:FireServer("Emote", { id = item.id })
-			end)
-		elseif item.slot ~= "title" then
-			btn(panel, if equipped then "Unequip" else "Equip", 0.41, y, 0.06, function()
-				shopRemote:FireServer("Equip", { slot = item.slot, id = if equipped then false else item.id })
-			end)
+local shopTab = "Game Passes"
+local SHOP_TABS = { "Game Passes", "Cosmetics", "Tide Pass" }
+
+local function passCard(panel: Frame, pass: any, x: number, y: number, w: number, h: number)
+	local card = Instance.new("Frame")
+	card.Size = UDim2.fromScale(w, h)
+	card.Position = UDim2.fromScale(x, y)
+	card.BackgroundColor3 = Ui.Theme.parchment
+	card.Parent = panel
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 8)
+	corner.Parent = card
+	local edge = Instance.new("UIStroke")
+	edge.Color = if pass.owned then Color3.fromRGB(90, 170, 100) else Ui.Theme.brassDark
+	edge.Thickness = 2.5
+	edge.Parent = card
+	local icon = Ui.label(card, pass.icon or "★", UDim2.fromScale(1, 0.3), UDim2.fromScale(0, 0.03))
+	Ui.maxText(icon, 40)
+	local name = Ui.label(card, pass.name, UDim2.fromScale(0.92, 0.13), UDim2.fromScale(0.04, 0.34), Ui.Theme.ink)
+	Ui.noOutline(name) -- dark text on parchment needs no outline
+	Ui.maxText(name, 20)
+	local desc = Ui.plain(Ui.label(card, pass.text, UDim2.fromScale(0.9, 0.28), UDim2.fromScale(0.05, 0.48), Color3.fromRGB(80, 56, 36)))
+	Ui.noOutline(desc)
+	Ui.maxText(desc, 14)
+	local caption = if pass.owned then "✔ Owned" elseif not pass.ready then `R$ {pass.robux} · soon` else `R$ {pass.robux}`
+	local b = Ui.button(card, caption, UDim2.fromScale(0.84, 0.15), UDim2.fromScale(0.08, 0.81), function()
+		if not pass.owned then
+			shopRemote:FireServer("BuyGamePass", { key = pass.key })
 		end
-		y += 0.05
+	end)
+	if pass.owned then
+		b.BackgroundColor3 = Color3.fromRGB(70, 130, 80)
+	elseif pass.ready then
+		b.BackgroundColor3 = Color3.fromRGB(60, 140, 70)
+	else
+		b.BackgroundColor3 = Color3.fromRGB(110, 96, 80)
+	end
+end
+
+local function renderShop()
+	local panel = Ui.panel("Shop", UDim2.fromScale(0.74, 0.78), "Shop")
+	text(panel, `{shop.doubloons or 0} Doubloons`, 0.72, 0.065, 0.24, GOLD).TextXAlignment = Enum.TextXAlignment.Right
+	for i, name in SHOP_TABS do
+		local b = btn(panel, name, 0.03 + (i - 1) * 0.16, 0.065, 0.15, function()
+			shopTab = name
+			renderShop()
+		end)
+		if name == shopTab then
+			b.BackgroundColor3 = Color3.fromRGB(196, 140, 52)
+		end
 	end
 
-	-- Tide Pass.
-	local pass = shop.pass or {}
-	local tier = math.floor((pass.xp or 0) / EconomyConfig.PassXpPerTier)
-	text(panel, `Tide Pass  ·  tier {tier}/{EconomyConfig.PassTiers}  ·  {if pass.premium then "Premium" else "Free track"}`, 0.52, 0.15, 0.45, GOLD)
-	if not pass.premium then
-		btn(panel, "Unlock premium (499 R$)", 0.52, 0.2, 0.2, function()
-			shopRemote:FireServer("BuyPass")
-		end)
-	end
-	local py = 0.26
-	local shown = 0
-	for t = 1, math.min(tier, EconomyConfig.PassTiers) do
-		for _, premium in { false, true } do
-			local reward = EconomyConfig.passReward(t, premium)
-			local key = `{t}:{premium}`
-			if reward and not (pass.claimed and pass.claimed[key]) and (not premium or pass.premium) and shown < 12 then
-				shown += 1
-				btn(panel, `Claim tier {t} {if premium then "premium" else "free"}`, 0.52, py, 0.22, function()
-					shopRemote:FireServer("ClaimTier", { tier = t, premium = premium })
-				end)
-				py += 0.05
+	if shopTab == "Game Passes" then
+		local passes = shop.gamePasses or {}
+		local perRow = 3
+		local w, h = 0.29, 0.36
+		for i, pass in passes do
+			local col = (i - 1) % perRow
+			local row = math.floor((i - 1) / perRow)
+			if row < 2 then
+				passCard(panel, pass, 0.04 + col * 0.31, 0.14 + row * 0.39, w, h)
 			end
 		end
+	elseif shopTab == "Cosmetics" then
+		Ui.plain(text(panel, "Cosmetics only: they never change stats, and nothing here is random.", 0.03, 0.125, 0.94))
+		for i, pack in shop.packs or {} do
+			btn(panel, `{pack.doubloons} Doubloons · R$ {pack.robux}`, 0.03 + (i - 1) * 0.215, 0.18, 0.205, function()
+				shopRemote:FireServer("BuyDoubloons", { index = i })
+			end)
+		end
+		for i, item in EconomyConfig.Shop do
+			local col = if i <= 6 then 0 else 1
+			local row = (i - 1) % 6
+			local x = 0.03 + col * 0.48
+			local y = 0.26 + row * 0.085
+			local owned = shop.owned and shop.owned[item.id]
+			local equipped = shop.equipped and shop.equipped[item.slot] == item.id
+			Ui.plain(text(panel, `{item.name}{if owned then "" else `  ·  {item.price} D`}`, x, y, 0.33, if equipped then GOLD else nil))
+			if not owned then
+				btn(panel, "Buy", x + 0.34, y, 0.1, function()
+					shopRemote:FireServer("Buy", { id = item.id })
+				end)
+			elseif item.slot == "emote" then
+				btn(panel, "Play", x + 0.34, y, 0.1, function()
+					shopRemote:FireServer("Emote", { id = item.id })
+				end)
+			elseif item.slot ~= "title" then
+				btn(panel, if equipped then "Unequip" else "Equip", x + 0.34, y, 0.1, function()
+					shopRemote:FireServer("Equip", { slot = item.slot, id = if equipped then false else item.id })
+				end)
+			end
+		end
+	else
+		local pass = shop.pass or {}
+		local tier = math.floor((pass.xp or 0) / EconomyConfig.PassXpPerTier)
+		text(panel, `Tide Pass  ·  tier {tier}/{EconomyConfig.PassTiers}  ·  {if pass.premium then "Premium" else "Free track"}`, 0.03, 0.14, 0.6, GOLD)
+		if not pass.premium then
+			btn(panel, "Unlock Premium · R$ 499", 0.66, 0.14, 0.3, function()
+				shopRemote:FireServer("BuyPass")
+			end)
+		end
+		local shown = 0
+		for t = 1, math.min(tier, EconomyConfig.PassTiers) do
+			for _, premium in { false, true } do
+				local reward = EconomyConfig.passReward(t, premium)
+				local key = `{t}:{premium}`
+				if reward and not (pass.claimed and pass.claimed[key]) and (not premium or pass.premium) and shown < 16 then
+					local col = shown % 2
+					local row = math.floor(shown / 2)
+					shown += 1
+					btn(panel, `Claim tier {t} {if premium then "premium" else "free"}`, 0.03 + col * 0.33, 0.22 + row * 0.075, 0.3, function()
+						shopRemote:FireServer("ClaimTier", { tier = t, premium = premium })
+					end)
+				end
+			end
+		end
+		if shown == 0 then
+			Ui.plain(text(panel, "Nothing to claim yet. Play to earn Tide Pass XP: enemies, quests, fruits and matches.", 0.03, 0.22, 0.9))
+		end
 	end
-	btn(panel, "Close", 0.02, 0.92, 0.12, function()
+	btn(panel, "Close", 0.03, 0.92, 0.14, function()
 		Ui.close(panel)
 	end)
 end
@@ -414,14 +506,7 @@ local function waypoint(position: Vector3, label: string)
 	gui.AlwaysOnTop = true
 	gui.Size = UDim2.fromOffset(160, 40)
 	gui.Parent = anchor
-	local l = Instance.new("TextLabel")
-	l.BackgroundTransparency = 1
-	l.Size = UDim2.fromScale(1, 1)
-	l.TextScaled = true
-	l.Font = Enum.Font.GothamBold
-	l.TextColor3 = GOLD
-	l.Text = `◆ {label}`
-	l.Parent = gui
+	Ui.label(gui, `◆ {label}`, UDim2.fromScale(1, 1), UDim2.new(), GOLD)
 	task.delay(600, function()
 		anchor:Destroy()
 	end)
@@ -437,12 +522,14 @@ local function bubble(userId: number, textValue: string)
 	gui.Size = UDim2.fromOffset(200, 40)
 	gui.StudsOffset = Vector3.new(0, 3, 0)
 	gui.Parent = head
-	local l = Instance.new("TextLabel")
-	l.BackgroundTransparency = 0.3
-	l.Size = UDim2.fromScale(1, 1)
-	l.TextScaled = true
-	l.Text = textValue
-	l.Parent = gui
+	local back = Instance.new("Frame")
+	back.Size = UDim2.fromScale(1, 1)
+	back.BackgroundColor3 = Ui.Theme.parchment
+	back.Parent = gui
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 10)
+	corner.Parent = back
+	Ui.noOutline(Ui.plain(Ui.label(back, textValue, UDim2.new(1, -12, 1, -6), UDim2.fromOffset(6, 3), Ui.Theme.ink)))
 	task.delay(3, function()
 		gui:Destroy()
 	end)
@@ -491,7 +578,7 @@ function EconomyController.start()
 			return
 		end
 		if action == "Request" then
-			local panel = Ui.panel("TradeRequest", UDim2.fromScale(0.3, 0.18))
+			local panel = Ui.panel("TradeRequest", UDim2.fromScale(0.32, 0.2))
 			panel.Position = UDim2.fromScale(0.5, 0.3)
 			Ui.label(panel, `{payload.from} wants to trade`, UDim2.fromScale(0.9, 0.35), UDim2.fromScale(0.05, 0.08), GOLD)
 			Ui.button(panel, "Open trade", UDim2.fromScale(0.4, 0.3), UDim2.fromScale(0.06, 0.58), function()
@@ -554,11 +641,16 @@ function EconomyController.start()
 		end
 	end)
 
-	Ui.button(Ui.root(), "Shop", UDim2.fromOffset(110, 36), UDim2.new(0, 602, 1, -56), function()
+	Ui.addMenuButton({ id = "Inventory", label = "Inventory", icon = "🎒", order = 40, key = "I", onClick = function()
+		toggle("Inventory", renderInventory, function()
+			professionRemote:FireServer("State")
+		end)
+	end })
+	Ui.addMenuButton({ id = "Shop", label = "Shop", icon = "🛒", order = 10, key = "U", onClick = function()
 		toggle("Shop", renderShop, function()
 			shopRemote:FireServer("State")
 		end)
-	end)
+	end })
 	UserInputService.InputBegan:Connect(function(input, processed)
 		if processed then
 			return

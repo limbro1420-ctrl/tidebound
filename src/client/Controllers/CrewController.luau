@@ -1,6 +1,6 @@
 --!strict
 --[[
-	The crew panel (L, or any Crew Board): founding, members and ranks, the banner editor,
+	The crew panel (side menu, L, or any Crew Board): founding, members and ranks, the banner editor,
 	tithe and treasury, perks, contracts, the crew hall and stash, wars and rankings.
 	Invites pop up as a small prompt. Everything is checked by the server.
 ]]
@@ -31,7 +31,7 @@ local TABS = { "Overview", "Members", "Ranks", "Banner", "Perks", "Contracts", "
 local function line(panel: Frame, y: number, text: string, color: Color3?, x: number?, w: number?): TextLabel
 	local l = Ui.label(panel, text, UDim2.fromScale(w or 0.7, 0.05), UDim2.fromScale(x or 0.25, y), color)
 	l.TextXAlignment = Enum.TextXAlignment.Left
-	l.Font = Enum.Font.Gotham
+	Ui.plain(l)
 	return l
 end
 
@@ -40,13 +40,8 @@ local function small(panel: Frame, text: string, x: number, y: number, onClick: 
 end
 
 local function textBox(panel: Frame, name: string, placeholder: string, x: number, y: number, w: number): TextBox
-	local box = Instance.new("TextBox")
+	local box = Ui.textBox(panel, placeholder, UDim2.fromScale(w, 0.05), UDim2.fromScale(x, y))
 	box.Name = name
-	box.PlaceholderText = placeholder
-	box.Text = ""
-	box.Size = UDim2.fromScale(w, 0.05)
-	box.Position = UDim2.fromScale(x, y)
-	box.Parent = panel
 	return box
 end
 
@@ -127,25 +122,25 @@ local function renderTab(panel: Frame, crew: any)
 			end
 			local online = if crew.online[entry.id] then "●" else "○"
 			local rankName = (crew.ranks[entry.m.rank] or { name = entry.m.rank }).name
-			line(panel, y, `{online} {entry.m.name}  ·  {rankName}`, nil, 0.25, 0.4)
+			line(panel, y, `{online} {entry.m.name}  ·  {rankName}`, nil, 0.25, 0.24)
 			local uid = tonumber(entry.id)
 			local index = table.find(CrewConfig.RankOrder, entry.m.rank) or 5
 			if uid ~= player.UserId then
 				if index > 2 then
-					small(panel, "Promote", 0.62, y, function()
+					small(panel, "Promote", 0.5, y, function()
 						remote:FireServer("SetRank", { userId = uid, rank = CrewConfig.RankOrder[index - 1] })
 					end)
 				end
 				if index < #CrewConfig.RankOrder then
-					small(panel, "Demote", 0.74, y, function()
+					small(panel, "Demote", 0.62, y, function()
 						remote:FireServer("SetRank", { userId = uid, rank = CrewConfig.RankOrder[index + 1] })
 					end)
 				end
-				small(panel, "Kick", 0.86, y, function()
+				small(panel, "Kick", 0.74, y, function()
 					remote:FireServer("Kick", { userId = uid })
 				end)
 				if isCaptain then
-					small(panel, "Captain", 0.86, y + 0.045, function()
+					small(panel, "Make captain", 0.86, y, function()
 						remote:FireServer("TransferCaptain", { userId = uid })
 					end)
 				end
@@ -225,7 +220,7 @@ local function renderTab(panel: Frame, crew: any)
 			if y > 0.88 then
 				break
 			end
-			line(panel, y, `{perk.name}: {perk.text}`, nil, 0.25, 0.5)
+			line(panel, y, `{perk.name}: {perk.text}`, nil, 0.25, 0.36)
 			if isCaptain then
 				for slot = 1, 3 do
 					small(panel, `→{slot}`, 0.62 + (slot - 1) * 0.12, y, function()
@@ -270,6 +265,9 @@ local function renderTab(panel: Frame, crew: any)
 			y += 0.02
 			line(panel, y, "Crew stash:", GOLD)
 			for item, n in crew.stash do
+				if y > 0.76 then
+					break
+				end
 				y += 0.05
 				line(panel, y, `{(string.gsub(item, "_", " "))} x{n}`, nil, 0.25, 0.4)
 				small(panel, "Take 1", 0.86, y, function()
@@ -303,9 +301,12 @@ local function renderTab(panel: Frame, crew: any)
 			warRemote:FireServer("Declare", { name = box.Text })
 		end)
 		y += 0.14
-		for _, war in wars do
+		for i, war in wars do
+			if i > 10 then
+				break
+			end
 			local when = if war.siegeIn > 0 then `siege in {math.floor(war.siegeIn / 60)} min` else "siege open"
-			line(panel, y, `{if war.attacking then "vs" else "attacked by"} {war.vs}  ·  {war.state}  ·  {if war.state == "done" then (if war.result == crew.id then "won" else "lost") else when}`, nil, 0.25, 0.55)
+			line(panel, y, `{if war.attacking then "vs" else "attacked by"} {war.vs}  ·  {war.state}  ·  {if war.state == "done" then (if war.result == crew.id then "won" else "lost") else when}`, nil, 0.25, 0.48)
 			if not war.attacking and war.state == "prep" then
 				small(panel, "Accept", 0.74, y, function()
 					warRemote:FireServer("Respond", { war = war.id, accept = true })
@@ -325,6 +326,9 @@ local function renderTab(panel: Frame, crew: any)
 		for _, board in { "CrewLadder", "CrewLevel", "CrewBounty", "CrewTerritory" } do
 			line(panel, 0.1, string.gsub(board, "Crew", "") :: string, GOLD, x, 0.17)
 			for i, entry in rankings[board] or {} do
+				if i > 11 then
+					break
+				end
 				line(panel, 0.1 + i * 0.06, `{entry.rank}. {entry.name}`, nil, x, 0.17)
 			end
 			x += 0.18
@@ -336,7 +340,7 @@ local function renderTab(panel: Frame, crew: any)
 end
 
 render = function()
-	local panel = Ui.panel("Crew", UDim2.fromScale(0.72, 0.74))
+	local panel = Ui.panel("Crew", UDim2.fromScale(0.74, 0.78), "Crew")
 	local crew = state.crew
 	Ui.button(panel, "Close", UDim2.fromScale(0.18, 0.05), UDim2.fromScale(0.02, 0.93), function()
 		Ui.close(panel)
@@ -346,7 +350,7 @@ render = function()
 		return
 	end
 	for i, name in TABS do
-		local b = Ui.button(panel, name, UDim2.fromScale(0.18, 0.055), UDim2.fromScale(0.02, 0.03 + (i - 1) * 0.065), function()
+		local b = Ui.button(panel, name, UDim2.fromScale(0.18, 0.055), UDim2.fromScale(0.03, 0.07 + (i - 1) * 0.064), function()
 			tab = name
 			if name == "Wars" then
 				warRemote:FireServer("List")
@@ -393,9 +397,9 @@ function CrewController.start()
 				render()
 			end
 		elseif action == "Invite" then
-			local panel = Ui.panel("CrewInvite", UDim2.fromScale(0.34, 0.2))
+			local panel = Ui.panel("CrewInvite", UDim2.fromScale(0.36, 0.22))
 			panel.Position = UDim2.fromScale(0.5, 0.25)
-			Ui.label(panel, `{payload.from} invites you to [{payload.tag}] {payload.crew}`, UDim2.fromScale(0.9, 0.35), UDim2.fromScale(0.05, 0.08), GOLD)
+			Ui.label(panel, `{payload.from} invites you to [{payload.tag}] {payload.crew}`, UDim2.fromScale(0.84, 0.35), UDim2.fromScale(0.08, 0.14), GOLD)
 			Ui.button(panel, "Join", UDim2.fromScale(0.4, 0.3), UDim2.fromScale(0.06, 0.58), function()
 				remote:FireServer("Accept")
 				Ui.close(panel)
@@ -419,13 +423,13 @@ function CrewController.start()
 				render()
 			end
 		elseif action == "SiegeReady" then
-			Ui.banner(`To arms! The siege against {payload.vs} has begun. Open your crew panel (L) → Wars to join.`, Color3.fromRGB(255, 120, 100), 8)
+			Ui.banner(`To arms! The siege against {payload.vs} has begun. Open Crew → Wars to join.`, Color3.fromRGB(255, 120, 100), 8)
 		elseif action == "Error" then
 			Ui.banner(tostring(payload.message), Color3.fromRGB(255, 160, 120), 3)
 		end
 	end)
 
-	Ui.button(Ui.root(), "Crew", UDim2.fromOffset(110, 36), UDim2.new(0, 366, 1, -56), toggle)
+	Ui.addMenuButton({ id = "Crew", label = "Crew", icon = "⚓", order = 50, key = "L", onClick = toggle })
 	UserInputService.InputBegan:Connect(function(input, processed)
 		if not processed and input.KeyCode == Enum.KeyCode.L then
 			toggle()

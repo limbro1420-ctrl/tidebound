@@ -42,14 +42,61 @@ local function helmShip(): (Model?, VehicleSeat?)
 	return nil, nil
 end
 
+local helmButtons: Frame? = nil
+local helmActions: { [string]: () -> () } = {}
+
+-- The helm readout sits on a dark plank above the hotbar; on touch screens three buttons
+-- (oars, ship ability, repair) stand in for R, G and H.
 local function showHud(visible: boolean)
 	if visible and not hud then
-		local label = Ui.label(Ui.root(), "", UDim2.fromScale(0.4, 0.04), UDim2.fromScale(0.3, 0.9), Color3.fromRGB(236, 230, 210))
-		label.Name = "ShipHud"
+		local back = Instance.new("Frame")
+		back.Name = "ShipHud"
+		back.AnchorPoint = Vector2.new(0.5, 1)
+		local touchOnly = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+		back.Position = UDim2.new(0.5, 0, 1, if touchOnly then -176 else -92) -- just above the hotbar
+		back.Size = UDim2.fromOffset(560, 46)
+		back.BackgroundColor3 = Ui.Theme.woodDark
+		back.BackgroundTransparency = 0.2
+		back.Parent = Ui.root()
+		Ui.fitToScreen(back)
+		local corner = Instance.new("UICorner")
+		corner.CornerRadius = UDim.new(0, 8)
+		corner.Parent = back
+		local edge = Instance.new("UIStroke")
+		edge.Color = Ui.Theme.brass
+		edge.Parent = back
+		local label = Ui.label(back, "", UDim2.new(1, -16, 1, -6), UDim2.fromOffset(8, 3), Color3.fromRGB(236, 230, 210))
+		Ui.maxText(label, 16)
 		hud = label
+		if UserInputService.TouchEnabled then
+			local row = Instance.new("Frame")
+			row.Name = "HelmButtons"
+			row.AnchorPoint = Vector2.new(1, 0.5)
+			row.Position = UDim2.new(1, -16, 0.45, 0)
+			row.Size = UDim2.fromOffset(96, 220)
+			row.BackgroundTransparency = 1
+			row.Parent = Ui.root()
+			Ui.fitToScreen(row)
+			for i, entry in { { "Oars", "Oars" }, { "Ability", "Ship ability" }, { "Repair", "Repair" } } do
+				Ui.button(row, entry[2], UDim2.fromOffset(96, 64), UDim2.fromOffset(0, (i - 1) * 74), function()
+					local action = helmActions[entry[1]]
+					if action then
+						action()
+					end
+				end)
+			end
+			helmButtons = row
+		end
 	elseif not visible and hud then
-		hud:Destroy()
+		local back = hud.Parent
+		if back then
+			back:Destroy()
+		end
 		hud = nil
+		if helmButtons then
+			helmButtons:Destroy()
+			helmButtons = nil
+		end
 	end
 end
 
@@ -79,12 +126,13 @@ local function cannonSeat(): Seat?
 	return if seat and seat:IsA("Seat") and seat.Name == "CannonSeat" then seat else nil
 end
 
-local function aimPoint(): Vector3?
+-- screen: where the player tapped (touch); the mouse position otherwise.
+local function aimPoint(screen: Vector2?): Vector3?
 	local camera = workspace.CurrentCamera
 	if not camera then
 		return nil
 	end
-	local m = UserInputService:GetMouseLocation()
+	local m = screen or UserInputService:GetMouseLocation()
 	local ray = camera:ViewportPointToRay(m.X, m.Y)
 	local params = RaycastParams.new()
 	local ignore: { Instance } = {}
@@ -133,30 +181,55 @@ function ShipController.start()
 		end
 	end)
 
+	helmActions.Oars = function()
+		if currentShip then
+			rowing = not rowing
+			Ui.banner(if rowing then "Oars out: slow, but the wind doesn't matter." else "Sails set.", nil, 2)
+		end
+	end
+	helmActions.Ability = function()
+		if currentShip then
+			shipRemote:FireServer("Active")
+		end
+	end
+	helmActions.Repair = function()
+		if shipUnder() then
+			shipRemote:FireServer("Repair")
+		else
+			Ui.banner("Stand on your ship to repair it.", nil, 2)
+		end
+	end
+	local function fire(screen: Vector2?)
+		local seat = cannonSeat()
+		if not seat then
+			return
+		end
+		local slot = seat:GetAttribute("Slot")
+		if type(slot) == "number" and (reloadUntil[slot] or 0) <= os.clock() then
+			local aim = aimPoint(screen)
+			if aim then
+				cannonRemote:FireServer("Fire", { aim = aim })
+			end
+		else
+			Ui.banner("Reloading...", nil, 0.8)
+		end
+	end
+
 	UserInputService.InputBegan:Connect(function(input, processed)
 		if processed then
 			return
 		end
-		if input.KeyCode == Enum.KeyCode.R and currentShip then
-			rowing = not rowing
-			Ui.banner(if rowing then "Oars out: slow, but the wind doesn't matter." else "Sails set.", nil, 2)
-		elseif input.KeyCode == Enum.KeyCode.G and currentShip then
-			shipRemote:FireServer("Active")
+		if input.KeyCode == Enum.KeyCode.R then
+			helmActions.Oars()
+		elseif input.KeyCode == Enum.KeyCode.G then
+			helmActions.Ability()
 		elseif input.KeyCode == Enum.KeyCode.H and shipUnder() then
 			shipRemote:FireServer("Repair")
 		elseif input.UserInputType == Enum.UserInputType.MouseButton1 or input.KeyCode == Enum.KeyCode.ButtonR2 then
-			local seat = cannonSeat()
-			if seat then
-				local slot = seat:GetAttribute("Slot")
-				if type(slot) == "number" and (reloadUntil[slot] or 0) <= os.clock() then
-					local aim = aimPoint()
-					if aim then
-						cannonRemote:FireServer("Fire", { aim = aim })
-					end
-				else
-					Ui.banner("Reloading...", nil, 0.8)
-				end
-			end
+			fire(nil)
+		elseif input.UserInputType == Enum.UserInputType.Touch then
+			-- Touch: tap the sea to fire where you tapped.
+			fire(Vector2.new(input.Position.X, input.Position.Y))
 		end
 	end)
 
@@ -167,7 +240,8 @@ function ShipController.start()
 		if seat and not gunnerHint then
 			local kind = seat:GetAttribute("CannonType")
 			local def = type(kind) == "string" and ShipParts.Cannons[kind]
-			gunnerHint = Ui.label(Ui.root(), `{if def then def.name else "Cannon"}: aim and click to fire`, UDim2.fromScale(0.4, 0.035), UDim2.fromScale(0.3, 0.84), Color3.fromRGB(236, 200, 120))
+			local how = if UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled then "tap where to fire" else "aim and click to fire"
+			gunnerHint = Ui.label(Ui.root(), `{if def then def.name else "Cannon"}: {how}`, UDim2.fromScale(0.4, 0.035), UDim2.fromScale(0.3, 0.18), Color3.fromRGB(236, 200, 120))
 		elseif not seat and gunnerHint then
 			gunnerHint:Destroy()
 			gunnerHint = nil

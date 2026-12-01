@@ -108,7 +108,7 @@ local function onKill(victim: Player, killer: Player)
 	local lost = math.floor(vData.gold * PvPConfig.GoldLossShare)
 	if lost > 0 then
 		ProgressionService.addGold(victim, -lost)
-		ProgressionService.addGold(killer, lost)
+		ProgressionService.addGold(killer, lost, false, true) -- taken from the victim
 	end
 	local reward = PvPConfig.BountyPerKill + math.floor(vData.pvp.bounty * PvPConfig.BountySteal)
 	local perks = killer:GetAttribute("CrewPerks")

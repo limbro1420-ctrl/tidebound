@@ -106,14 +106,14 @@ end
 local function row(panel: Frame, y: number, text: string, button: string?, onClick: (() -> ())?, color: Color3?)
 	local l = Ui.label(panel, text, UDim2.fromScale(0.6, 0.055), UDim2.fromScale(0.25, y), color)
 	l.TextXAlignment = Enum.TextXAlignment.Left
-	l.Font = Enum.Font.Gotham
+	Ui.plain(l)
 	if button and onClick then
 		Ui.button(panel, button, UDim2.fromScale(0.13, 0.055), UDim2.fromScale(0.85, y), onClick)
 	end
 end
 
 local function render()
-	local panel = Ui.panel("Shipwright", UDim2.fromScale(0.62, 0.7))
+	local panel = Ui.panel("Shipwright", UDim2.fromScale(0.62, 0.74), "Shipwright")
 	panel.AnchorPoint = Vector2.new(0, 0.5)
 	panel.Position = UDim2.fromScale(0.02, 0.5)
 	local b = build()
@@ -121,14 +121,14 @@ local function render()
 		return
 	end
 	local cfg = ShipConfig.Hulls[b.hull]
-	Ui.label(panel, `{b.name}  ·  {b.hull}  ·  {state.gold} gold`, UDim2.fromScale(0.7, 0.06), UDim2.fromScale(0.25, 0.02), GOLD)
+	Ui.label(panel, `{b.name}  ·  {b.hull}  ·  {state.gold} gold`, UDim2.fromScale(0.7, 0.05), UDim2.fromScale(0.25, 0.065), GOLD)
 
 	-- Ship slots.
 	for i = 1, state.slotCount or 3 do
 		local key = tostring(i)
 		local has = state.ships[key] ~= nil
 		local text = if has then `{i}: {state.ships[key].hull}` else `{i}: empty`
-		local button = Ui.button(panel, text, UDim2.fromScale(0.21, 0.05), UDim2.fromScale(0.02, 0.02 + (i - 1) * 0.055), function()
+		local button = Ui.button(panel, text, UDim2.fromScale(0.21, 0.05), UDim2.fromScale(0.02, 0.065 + (i - 1) * 0.055), function()
 			if has then
 				send("SetActive", { slot = key })
 			else
@@ -141,9 +141,10 @@ local function render()
 			button.BackgroundColor3 = Color3.fromRGB(180, 130, 50)
 		end
 	end
-	-- Tabs.
+	-- Tabs, below however many ship slots there are.
+	local tabTop = math.max(0.36, 0.065 + (state.slotCount or 3) * 0.055 + 0.03)
 	for i, name in TABS do
-		local button = Ui.button(panel, name, UDim2.fromScale(0.21, 0.05), UDim2.fromScale(0.02, 0.32 + (i - 1) * 0.055), function()
+		local button = Ui.button(panel, name, UDim2.fromScale(0.21, 0.05), UDim2.fromScale(0.02, tabTop + (i - 1) * 0.055), function()
 			tab = name
 			render()
 		end)
@@ -153,7 +154,7 @@ local function render()
 	end
 	Ui.button(panel, "Close", UDim2.fromScale(0.21, 0.05), UDim2.fromScale(0.02, 0.93), close)
 
-	local y = 0.1
+	local y = 0.13
 	if tab == "Hull" then
 		local slot = state.newSlot or state.active
 		row(panel, y, `Buy a new hull for slot {slot} (replaces what's there):`, nil, nil, GOLD)
@@ -161,7 +162,7 @@ local function render()
 			y += 0.065
 			local h = ShipConfig.Hulls[hull]
 			local locked = (state.level or 1) < h.unlockLevel
-			row(panel, y, `{hull}  ·  lvl {h.unlockLevel}  ·  cannons {h.slots.cannon} / cabins {h.slots.cabin} / deco {h.slots.deco}`, if locked then nil else "Buy", function()
+			row(panel, y, `{hull}  ·  level {h.unlockLevel}  ·  cannons {h.slots.cannon} / cabins {h.slots.cabin} / deco {h.slots.deco}`, if locked then nil else "Buy", function()
 				send("NewShip", { slot = slot, hull = hull })
 				state.newSlot = nil
 			end, if locked then Color3.fromRGB(140, 140, 140) else nil)
@@ -173,12 +174,8 @@ local function render()
 				send("Rename", { name = box.Text })
 			end
 		end)
-		local box = Instance.new("TextBox")
+		local box = Ui.textBox(panel, "Ship name", UDim2.fromScale(0.3, 0.05), UDim2.fromScale(0.5, y), b.name)
 		box.Name = "NameBox"
-		box.Size = UDim2.fromScale(0.3, 0.05)
-		box.Position = UDim2.fromScale(0.5, y)
-		box.Text = b.name
-		box.Parent = panel
 	elseif tab == "Material" then
 		for _, id in ShipParts.MaterialOrder do
 			local m = ShipParts.Materials[id]

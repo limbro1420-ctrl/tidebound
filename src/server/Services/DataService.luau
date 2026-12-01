@@ -25,6 +25,7 @@ export type PlayerData = {
 	fateShards: number,
 	fruit: { eaten: string?, stored: { StoredFruit } },
 	storageSlots: number,
+	gamePasses: { [string]: boolean },
 	compassRange: number,
 	relicShards: number,
 	level: number,
@@ -110,7 +111,9 @@ local TEMPLATE: PlayerData = {
 		gun = { level = 1, xp = 0 },
 		fist = { level = 1, xp = 0 },
 		harpoon = { level = 1, xp = 0 },
+		triple_blade = { level = 1, xp = 0 },
 	},
+	gamePasses = {}, -- passes whose one-time bonus was applied (and a cache of ownership)
 	items = {},
 	quests = { active = {}, done = {} },
 	reputation = {},
@@ -194,6 +197,17 @@ end
 
 local function migrate(data: PlayerData)
 	-- Bump SCHEMA and add steps here when the data shape changes.
+	-- New Sea Disciplines and fields added after a save was made get their defaults.
+	data.disciplines = data.disciplines or {}
+	for name, default in TEMPLATE.disciplines do
+		if not data.disciplines[name] then
+			data.disciplines[name] = table.clone(default)
+		end
+	end
+	if not data.disciplines[data.discipline] then
+		data.discipline = "blade"
+	end
+	data.gamePasses = data.gamePasses or {}
 	data.schema = SCHEMA
 end
 

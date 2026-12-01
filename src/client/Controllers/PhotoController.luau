@@ -78,15 +78,27 @@ local function enter()
 end
 
 function PhotoController.start()
-	-- On the system layer, so it stays visible (and tappable) while photo mode hides the UI.
-	local button = Ui.button(Ui.system(), "Photo", UDim2.fromOffset(80, 30), UDim2.new(1, -96, 1, -46), function()
+	-- Enter from the side menu; while photo mode hides the UI, an exit button stays on the
+	-- system layer at the top (clear of the thumbstick and jump button on phones).
+	local exitButton = Ui.button(Ui.system(), "Exit photo mode", UDim2.fromOffset(170, 36), UDim2.new(0.5, -85, 0, 8), function()
+		if active then
+			exit()
+		end
+	end)
+	exitButton.Name = "PhotoExit"
+	exitButton.Visible = false
+	Ui.addMenuButton({ id = "Photo", label = "Photo", icon = "📷", order = 110, key = "F2", onClick = function()
 		if active then
 			exit()
 		else
 			enter()
 		end
+	end })
+	RunService.Heartbeat:Connect(function()
+		if exitButton.Visible ~= active then
+			exitButton.Visible = active
+		end
 	end)
-	button.Name = "PhotoButton"
 
 	UserInputService.InputBegan:Connect(function(input, processed)
 		if input.KeyCode == Enum.KeyCode.F2 then
@@ -116,7 +128,7 @@ function PhotoController.start()
 	-- Photo-moment hints on big events.
 	local function hint()
 		if not active then
-			Ui.banner("Photo moment! (F2)", Color3.fromRGB(200, 220, 255), 2)
+			Ui.banner("Photo moment! Tap 📷 Photo in the menu.", Color3.fromRGB(200, 220, 255), 2)
 		end
 	end
 	Net.get("Fruit").OnClientEvent:Connect(function(action, payload)

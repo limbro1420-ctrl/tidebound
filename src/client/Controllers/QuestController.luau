@@ -2,6 +2,7 @@
 -- NPC dialogue, the quest and tutorial tracker, titles (J), gathering feedback and the
 -- sea-crossing cutscene. Everything here only shows what the server decided.
 
+local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -41,7 +42,11 @@ local function renderTracker()
 		local count = if tutorial.count > 1 then `  ({tutorial.progress}/{tutorial.count})` else ""
 		line(tutorial.text .. count, nil, 34)
 	end
-	for _, q in quests do
+	for i, q in quests do
+		if y > 240 then
+			line(`+{#quests - i + 1} more quests`, nil, 14)
+			break
+		end
 		line(q.title, GOLD, 18)
 		line(`{q.island}: {q.progress}/{q.count}`, nil, 16)
 	end
@@ -50,15 +55,32 @@ end
 ----------------------------------------------------------------------------
 -- dialogue
 
+local dialogAt: Vector3? = nil
+
 local function showDialog(d: { [string]: any })
-	local panel = Ui.panel("Dialog", UDim2.fromScale(0.5, 0.56))
-	Ui.label(panel, d.name, UDim2.fromScale(0.9, 0.08), UDim2.fromScale(0.05, 0.03), GOLD)
-	Ui.label(panel, `{d.faction}  ·  {d.tier} ({d.rep})`, UDim2.fromScale(0.9, 0.05), UDim2.fromScale(0.05, 0.11), Color3.fromRGB(170, 200, 220))
-	local line = Ui.label(panel, d.line, UDim2.fromScale(0.9, 0.1), UDim2.fromScale(0.05, 0.18))
-	line.Font = Enum.Font.Gotham
+	local panel = Ui.panel("Dialog", UDim2.fromScale(0.52, 0.6), d.name)
+	dialogAt = if typeof(d.at) == "Vector3" then d.at else nil
+	Ui.label(panel, `{d.faction}  ·  {d.tier} ({d.rep})`, UDim2.fromScale(0.9, 0.05), UDim2.fromScale(0.05, 0.08), Color3.fromRGB(170, 200, 220))
+	-- What they say, on a parchment strip so it reads like speech.
+	local speech = Instance.new("Frame")
+	speech.Size = UDim2.fromScale(0.9, 0.13)
+	speech.Position = UDim2.fromScale(0.05, 0.14)
+	speech.BackgroundColor3 = Ui.Theme.parchment
+	speech.Parent = panel
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 8)
+	corner.Parent = speech
+	local line = Ui.label(speech, `“{d.line}”`, UDim2.new(1, -20, 1, -10), UDim2.fromOffset(10, 5), Ui.Theme.ink)
+	Ui.noOutline(Ui.plain(line))
+	Ui.maxText(line, 20)
 
 	local y = 0.31
+	local hidden = 0
 	for _, q in d.ready or {} do
+		if y > 0.74 then
+			hidden += 1
+			continue
+		end
 		Ui.label(panel, `✔ {q.title}`, UDim2.fromScale(0.6, 0.06), UDim2.fromScale(0.05, y), Color3.fromRGB(150, 230, 150))
 		Ui.button(panel, "Turn in", UDim2.fromScale(0.25, 0.07), UDim2.fromScale(0.7, y), function()
 			remote:FireServer("TurnIn", { quest = q.id })
@@ -66,13 +88,21 @@ local function showDialog(d: { [string]: any })
 		y += 0.09
 	end
 	for _, q in d.available or {} do
-		Ui.label(panel, q.title, UDim2.fromScale(0.6, 0.05), UDim2.fromScale(0.05, y), GOLD)
+		if y > 0.7 then
+			hidden += 1
+			continue
+		end
+		Ui.label(panel, q.title, UDim2.fromScale(0.6, 0.05), UDim2.fromScale(0.05, y), GOLD).TextXAlignment = Enum.TextXAlignment.Left
 		local text = Ui.label(panel, `{q.text}  ({q.xp} XP, {q.gold} gold)`, UDim2.fromScale(0.6, 0.06), UDim2.fromScale(0.05, y + 0.05))
-		text.Font = Enum.Font.Gotham
+		text.TextXAlignment = Enum.TextXAlignment.Left
+		Ui.plain(text)
 		Ui.button(panel, "Accept", UDim2.fromScale(0.25, 0.07), UDim2.fromScale(0.7, y + 0.01), function()
 			remote:FireServer("Accept", { quest = q.id })
 		end)
 		y += 0.13
+	end
+	if hidden > 0 then
+		Ui.plain(Ui.label(panel, `{hidden} more: finish or turn in these first.`, UDim2.fromScale(0.6, 0.04), UDim2.fromScale(0.05, 0.83)))
 	end
 	if d.vendor and d.resource then
 		Ui.button(panel, `Buy {d.resource.name}`, UDim2.fromScale(0.4, 0.07), UDim2.fromScale(0.05, 0.89), function()
@@ -85,15 +115,14 @@ local function showDialog(d: { [string]: any })
 end
 
 local function showTitles()
-	local panel = Ui.panel("Titles", UDim2.fromScale(0.34, 0.5))
-	Ui.label(panel, "Titles", UDim2.fromScale(0.9, 0.08), UDim2.fromScale(0.05, 0.03), GOLD)
-	local y = 0.14
+	local panel = Ui.panel("Titles", UDim2.fromScale(0.36, 0.56), "Titles")
+	local y = 0.1
 	Ui.button(panel, if currentTitle == nil then "• No title" else "No title", UDim2.fromScale(0.9, 0.07), UDim2.fromScale(0.05, y), function()
 		remote:FireServer("SetTitle", { title = false })
 	end)
 	for title in titles do
 		y += 0.08
-		if y > 0.82 then
+		if y > 0.8 then
 			break
 		end
 		Ui.button(panel, if currentTitle == title then `• {title}` else title, UDim2.fromScale(0.9, 0.07), UDim2.fromScale(0.05, y), function()
@@ -128,13 +157,29 @@ end
 function QuestController.start()
 	remote = Net.get("Quest")
 
+	-- Right side, below where Roblox's player list opens, so the two never overlap.
 	tracker = Instance.new("Frame")
 	tracker.Name = "QuestTracker"
 	tracker.AnchorPoint = Vector2.new(1, 0)
-	tracker.Position = UDim2.new(1, -16, 0, 60)
-	tracker.Size = UDim2.fromOffset(300, 400)
+	tracker.Position = UDim2.new(1, -16, 0.34, 0)
+	tracker.Size = UDim2.fromOffset(300, 300)
 	tracker.BackgroundTransparency = 1
 	tracker.Parent = Ui.root()
+	Ui.fitToScreen(tracker)
+
+	-- Walking away from an NPC closes their window.
+	task.spawn(function()
+		while true do
+			task.wait(0.5)
+			local open = Ui.root():FindFirstChild("Dialog")
+			local character = Players.LocalPlayer.Character
+			local root = character and character:FindFirstChild("HumanoidRootPart")
+			if open and dialogAt and root and root:IsA("BasePart") and (root.Position - dialogAt).Magnitude > 24 then
+				dialogAt = nil
+				Ui.close(open)
+			end
+		end
+	end)
 
 	remote.OnClientEvent:Connect(function(action, payload)
 		if type(payload) ~= "table" then
@@ -190,14 +235,12 @@ function QuestController.start()
 
 	UserInputService.InputBegan:Connect(function(input, processed)
 		if not processed and input.KeyCode == Enum.KeyCode.J then
-			local open = Ui.root():FindFirstChild("Titles")
-			if open then
-				Ui.close(open)
-			else
-				showTitles()
-			end
+			Ui.toggle("Titles", showTitles)
 		end
 	end)
+	Ui.addMenuButton({ id = "Titles", label = "Titles", icon = "🏅", order = 70, key = "J", onClick = function()
+		Ui.toggle("Titles", showTitles)
+	end })
 end
 
 return QuestController

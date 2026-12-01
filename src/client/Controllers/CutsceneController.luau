@@ -127,7 +127,8 @@ function CutsceneController.titleCard(title: string, subtitle: string?, seconds:
 	holder.Parent = Ui.overlay()
 	currentCard = holder
 	local main = Ui.label(holder, title, UDim2.fromScale(1, 0.55), UDim2.new(), Color3.fromRGB(255, 240, 210))
-	main.Font = Enum.Font.Fantasy
+	main.FontFace = Ui.Fonts.title
+	Ui.maxText(main, 64)
 	main.ZIndex = 21
 	local rule = Instance.new("Frame")
 	rule.AnchorPoint = Vector2.new(0.5, 0)
@@ -138,7 +139,8 @@ function CutsceneController.titleCard(title: string, subtitle: string?, seconds:
 	rule.ZIndex = 21
 	rule.Parent = holder
 	local sub = Ui.label(holder, subtitle or "", UDim2.fromScale(1, 0.3), UDim2.fromScale(0, 0.68), Ui.Theme.gold)
-	sub.Font = Enum.Font.GothamMedium
+	sub.FontFace = Ui.Fonts.body
+	Ui.maxText(sub, 30)
 	sub.ZIndex = 21
 	for _, l in { main, sub } do
 		l.TextTransparency = 1
@@ -167,22 +169,45 @@ end
 
 -- One subtitle line at a time, just above the bottom bar, with the speaker's name.
 local subtitleLabel: TextLabel? = nil
+local subtitleBack: Frame? = nil
+local subtitleToken = 0
 local function subtitle(speaker: string?, line: string, seconds: number)
 	if not subtitleLabel then
-		local l = Ui.label(Ui.overlay(), "", UDim2.fromScale(0.7, 0.045), UDim2.fromScale(0.15, 0.8), Color3.new(1, 1, 1))
+		-- A soft dark backing keeps the line readable over sky, sea or sand.
+		local back = Instance.new("Frame")
+		back.Name = "SubtitleBack"
+		back.AnchorPoint = Vector2.new(0.5, 0)
+		back.Position = UDim2.fromScale(0.5, 0.775)
+		back.Size = UDim2.fromScale(0.72, 0.085)
+		back.BackgroundColor3 = Color3.new(0, 0, 0)
+		back.BackgroundTransparency = 1
+		back.ZIndex = 24
+		back.Parent = Ui.overlay()
+		local corner = Instance.new("UICorner")
+		corner.CornerRadius = UDim.new(0, 10)
+		corner.Parent = back
+		subtitleBack = back
+		local l = Ui.label(back, "", UDim2.new(1, -24, 1, -10), UDim2.fromOffset(12, 5), Color3.new(1, 1, 1))
 		l.Name = "Subtitle"
-		l.Font = Enum.Font.GothamMedium
+		l.FontFace = Ui.Fonts.body
+		Ui.maxText(l, 26)
 		l.RichText = true
 		l.ZIndex = 25
 		subtitleLabel = l
 	end
+	-- Each line gets a token, so an older line's timer can't fade out a newer line.
+	subtitleToken += 1
+	local token = subtitleToken
 	local l = subtitleLabel :: TextLabel
+	local back = subtitleBack :: Frame
 	l.Text = if speaker then `<font color="#ECC878"><b>{speaker}:</b></font> {line}` else line
 	l.TextTransparency = 1
 	Ui.tween(l, 0.3, { TextTransparency = 0 })
+	Ui.tween(back, 0.3, { BackgroundTransparency = 0.55 })
 	task.delay(seconds, function()
-		if l.Text ~= "" then
+		if token == subtitleToken then
 			Ui.tween(l, 0.4, { TextTransparency = 1 })
+			Ui.tween(back, 0.4, { BackgroundTransparency = 1 })
 		end
 	end)
 end
@@ -190,8 +215,9 @@ end
 local skipHint: TextLabel? = nil
 local function showSkipHint(on: boolean)
 	if not skipHint then
-		local l = Ui.label(Ui.overlay(), "Any key to skip", UDim2.fromScale(0.16, 0.03), UDim2.fromScale(0.82, 0.935), Color3.fromRGB(200, 200, 210))
-		l.Font = Enum.Font.Gotham
+		local hint = if UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled then "Tap to skip" else "Press any key to skip"
+		local l = Ui.label(Ui.overlay(), hint, UDim2.fromScale(0.2, 0.03), UDim2.fromScale(0.78, 0.935), Color3.fromRGB(220, 220, 228))
+		Ui.plain(l)
 		l.ZIndex = 26
 		skipHint = l
 	end
@@ -258,7 +284,11 @@ local function run(setup: (Camera) -> (), body: () -> ()): boolean
 	showSkipHint(false)
 	fade(true, 0.25)
 	if subtitleLabel then
+		subtitleToken += 1 -- cancels any pending fade
 		subtitleLabel.Text = ""
+	end
+	if subtitleBack then
+		subtitleBack.BackgroundTransparency = 1
 	end
 	letterbox(false)
 	Ui.releaseCamera("cutscene")

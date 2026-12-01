@@ -30,7 +30,7 @@ local STEPS: { Step } = {
 	{ text = "Defeat 3 Cove Crabs on the beach", count = 3, gold = 60, xp = 120 },
 	{ text = "Summon your first Skiff at the lantern on the pier", count = 1, gold = 60, xp = 80 },
 	{ text = "Take the helm and sail out: a storm is coming", count = 1, gold = 40, xp = 60 },
-	{ text = "Find and claim the Relic Fruit glowing nearby (C: compass)", count = 1, gold = 100, xp = 200 },
+	{ text = "Find and claim the Relic Fruit glowing nearby (Compass in the menu)", count = 1, gold = 100, xp = 200 },
 	{ text = "Defeat Brinejaw, the giant crab", count = 1, gold = 200, xp = 400 },
 	{ text = "Build your first part at a Shipwright", count = 1, gold = 100, xp = 200 },
 	{ text = "A Rare Relic Fruit has appeared! Hunt it with the others", count = 1, gold = 150, xp = 300 },
