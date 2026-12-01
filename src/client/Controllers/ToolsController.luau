@@ -172,6 +172,9 @@ local function adminPanel()
 			Ui.label(panel, l, UDim2.fromScale(0.6, 0.035), UDim2.fromScale(0.02, 0.82 + i * 0.035))
 		end
 	end
+	btn(panel, "Run UI test", 0.6, 0.93, 0.18, function()
+		task.spawn(require(script.Parent.Parent.UiSelfTest).run)
+	end)
 	btn(panel, "Close", 0.8, 0.93, 0.18, function()
 		Ui.close(panel)
 	end)

@@ -63,6 +63,7 @@ local function bannerPreview(panel: Frame, banner: { [string]: number }, x: numb
 	end
 	local emblem = Ui.label(frame, CrewConfig.emblem(banner.emblem), UDim2.fromScale(0.7, 0.55), UDim2.fromScale(0.15, 0.2), CrewConfig.BannerColors[banner.colorB])
 	emblem.ZIndex = 2
+	Ui.maxText(emblem, 72) -- the banner's emblem is meant to be big
 	local smallEmblem = Ui.label(frame, CrewConfig.emblem(banner.small), UDim2.fromScale(0.25, 0.2), UDim2.fromScale(0.72, 0.78), CrewConfig.BannerColors[banner.colorB])
 	smallEmblem.ZIndex = 2
 	Ui.label(frame, CrewConfig.BannerShapes[banner.shape], UDim2.fromScale(1, 0.15), UDim2.fromScale(0, 1.02))

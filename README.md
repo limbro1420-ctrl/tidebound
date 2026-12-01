@@ -16,13 +16,22 @@ Roblox source for *Tidebound: Relics of the Shattered Sea*. The design doc is th
 | --- | --- |
 | Place IDs for every place (Tide Gate, 4 seas, Crucible, match place, Raid place) | `src/shared/Config/Places.luau` |
 | Developer products: Doubloon packs, the Tide Pass; the Supporter game pass | `src/shared/Config/EconomyConfig.luau` |
+| Game passes: 2x Gold (400 R$), Triple Blade (700), 2x Mastery (450), +3 Fruit Storage (250), Fast Sailing (300). Create each on the Creator Dashboard (Monetization → Passes), set the price there, paste its ID into `GamePasses` | `src/shared/Config/EconomyConfig.luau` |
 | Admin user IDs | `src/server/Services/AdminService.luau` (`ADMINS`) |
 | Update log, Discord link, community vote | `src/shared/Config/UpdateLog.luau` |
 | Private servers | Creator Dashboard → game settings |
 
 Each place runs the same code; it picks its role from its place ID (or `workspace.PlaceRole` / `workspace.Sea` attributes in Studio): `TideGate`, `VerdantReach`, `SunscarSea`, `GalewindExpanse`, `TheFracture`, `Crucible`, `CrucibleMatch`, `Raid` (raids and crew sieges).
 
+## Testing
+
+* **Data self-test** runs by itself on every Play in Studio. Failures appear in the red box on screen and in Output.
+* **UI self-test**: press F8 (Admin panel) → *Run UI test*. It opens every screen and lists text that's cut off, overlapping or outside its panel. Use Studio's Device Emulator to test phone and tablet sizes.
+* **Test a game pass before it exists**: Admin panel → type your name and the pass key (`DoubleGold`, `TripleBlade`, `DoubleMastery`, `FruitStorage`, `FastSailing`) → *Give pass*.
+
 ## Controls
+
+Every screen also opens from the side menu (left of the screen), so touch and gamepad players can reach everything. On phones the helm has Oars / Ship ability / Repair buttons, and you tap the sea to fire a cannon.
 
 | Key | |
 | --- | --- |

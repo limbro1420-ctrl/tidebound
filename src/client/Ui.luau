@@ -634,6 +634,19 @@ end
 type MenuEntry = { id: string, label: string, icon: string, order: number, key: string?, onClick: () -> () }
 local menuFrame: Frame? = nil
 local menuButtons: { [string]: TextButton } = {}
+local menuEntries: { [string]: MenuEntry } = {}
+
+-- Every side-menu entry, in menu order (the UI self-test opens each one).
+function Ui.menuEntries(): { MenuEntry }
+	local list = {}
+	for _, entry in menuEntries do
+		table.insert(list, entry)
+	end
+	table.sort(list, function(x, y)
+		return x.order < y.order
+	end)
+	return list
+end
 
 local MENU_CELL = 62
 local MENU_GAP = 6
@@ -757,6 +770,7 @@ function Ui.addMenuButton(entry: MenuEntry): TextButton
 		entry.onClick()
 	end)
 	menuButtons[entry.id] = b
+	menuEntries[entry.id] = entry
 	task.defer(layoutMenu)
 	return b
 end
